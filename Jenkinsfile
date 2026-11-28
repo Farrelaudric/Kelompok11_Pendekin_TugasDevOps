@@ -9,6 +9,7 @@ pipeline {
         TAG_LATEST      = 'latest'
         APP_URL         = 'http://127.0.0.1:8000'
         SAMPLE_CODE     = 'ready245'
+        DOCKER_BIN      = 'C:\\Program Files\\Docker\\Docker\\resources\\bin'
     }
 
     stages {
@@ -27,6 +28,7 @@ pipeline {
         stage('Test') {
             steps {
                 bat """
+                    set "PATH=%DOCKER_BIN%;%PATH%"
                     echo Menjalankan pengujian Docker stage tester...
                     docker build --target tester -t %IMAGE_NAME%:tester-${TAG_VERSION} .
                 """
@@ -37,6 +39,7 @@ pipeline {
             steps {
                 withCredentials([usernamePassword(credentialsId: "${DOCKERHUB_CREDS}", usernameVariable: 'DOCKERHUB_CREDS_USR', passwordVariable: 'DOCKERHUB_CREDS_PSW')]) {
                     bat """
+                        set "PATH=%DOCKER_BIN%;%PATH%"
                         docker build --target runtime -t %DOCKERHUB_CREDS_USR%/%IMAGE_NAME%:${TAG_VERSION} -t %DOCKERHUB_CREDS_USR%/%IMAGE_NAME%:%TAG_LATEST% .
                     """
                 }
@@ -47,6 +50,7 @@ pipeline {
             steps {
                 withCredentials([usernamePassword(credentialsId: "${DOCKERHUB_CREDS}", usernameVariable: 'DOCKERHUB_CREDS_USR', passwordVariable: 'DOCKERHUB_CREDS_PSW')]) {
                     bat """
+                        set "PATH=%DOCKER_BIN%;%PATH%"
                         echo %DOCKERHUB_CREDS_PSW% | docker login -u %DOCKERHUB_CREDS_USR% --password-stdin
                         docker push %DOCKERHUB_CREDS_USR%/%IMAGE_NAME%:${TAG_VERSION}
                         docker push %DOCKERHUB_CREDS_USR%/%IMAGE_NAME%:%TAG_LATEST%
@@ -58,6 +62,7 @@ pipeline {
         stage('Deploy') {
             steps {
                 bat """
+                    set "PATH=%DOCKER_BIN%;%PATH%"
                     docker compose -f compose.yaml up -d --build --remove-orphans
                 """
             }
@@ -92,6 +97,7 @@ pipeline {
         }
         always {
             bat """
+                set "PATH=%DOCKER_BIN%;%PATH%"
                 docker rmi %IMAGE_NAME%:tester-${TAG_VERSION} 2>nul || exit 0
                 docker logout 2>nul || exit 0
             """
