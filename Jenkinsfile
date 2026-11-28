@@ -16,31 +16,29 @@ pipeline {
             steps {
                 checkout scm
                 script {
-                    SHORT_SHA   = sh(script: 'git rev-parse --short HEAD', returnStdout: true).trim()
-                    TAG_VERSION = "${env.BUILD_NUMBER}-${SHORT_SHA}"
+                    def fullCommit = env.GIT_COMMIT ?: ''
+                    SHORT_SHA      = fullCommit ? fullCommit.take(7) : 'unknown'
+                    TAG_VERSION    = "${env.BUILD_NUMBER}-${SHORT_SHA}"
+                    echo "Commit SHA: ${SHORT_SHA} | Tag: ${TAG_VERSION}"
                 }
             }
         }
 
         stage('Test') {
             steps {
-                sh '''
-                    echo "Menjalankan automated test melalui stage tester Dockerfile..."
-                    docker build --target tester -t ${IMAGE_NAME}:tester-${TAG_VERSION} .
-                '''
+                bat """
+                    echo Menjalankan pengujian Docker stage tester...
+                    docker build --target tester -t %IMAGE_NAME%:tester-${TAG_VERSION} .
+                """
             }
         }
 
         stage('Build Image') {
             steps {
                 withCredentials([usernamePassword(credentialsId: "${DOCKERHUB_CREDS}", usernameVariable: 'DOCKERHUB_CREDS_USR', passwordVariable: 'DOCKERHUB_CREDS_PSW')]) {
-                    sh '''
-                        docker build \
-                            --target runtime \
-                            -t ${DOCKERHUB_CREDS_USR}/${IMAGE_NAME}:${TAG_VERSION} \
-                            -t ${DOCKERHUB_CREDS_USR}/${IMAGE_NAME}:${TAG_LATEST} \
-                            .
-                    '''
+                    bat """
+                        docker build --target runtime -t %DOCKERHUB_CREDS_USR%/%IMAGE_NAME%:${TAG_VERSION} -t %DOCKERHUB_CREDS_USR%/%IMAGE_NAME%:%TAG_LATEST% .
+                    """
                 }
             }
         }
@@ -48,35 +46,39 @@ pipeline {
         stage('Push Image') {
             steps {
                 withCredentials([usernamePassword(credentialsId: "${DOCKERHUB_CREDS}", usernameVariable: 'DOCKERHUB_CREDS_USR', passwordVariable: 'DOCKERHUB_CREDS_PSW')]) {
-                    sh '''
-                        echo "$DOCKERHUB_CREDS_PSW" | docker login -u "$DOCKERHUB_CREDS_USR" --password-stdin
-                        docker push ${DOCKERHUB_CREDS_USR}/${IMAGE_NAME}:${TAG_VERSION}
-                        docker push ${DOCKERHUB_CREDS_USR}/${IMAGE_NAME}:${TAG_LATEST}
-                    '''
+                    bat """
+                        echo %DOCKERHUB_CREDS_PSW% | docker login -u %DOCKERHUB_CREDS_USR% --password-stdin
+                        docker push %DOCKERHUB_CREDS_USR%/%IMAGE_NAME%:${TAG_VERSION}
+                        docker push %DOCKERHUB_CREDS_USR%/%IMAGE_NAME%:%TAG_LATEST%
+                    """
                 }
             }
         }
 
         stage('Deploy') {
             steps {
-                sh '''
+                bat """
                     docker compose -f compose.yaml up -d --build --remove-orphans
-                '''
+                """
             }
         }
 
         stage('Smoke Test') {
             steps {
-                sh '''
-                    set -e
-                    HEALTH_CODE=$(curl -s -o /dev/null -w "%{http_code}" "${APP_URL}/health")
-                    echo "Status /health: ${HEALTH_CODE}"
-                    test "$HEALTH_CODE" = "200"
+                powershell """
+                    \$health = (Invoke-WebRequest -Uri "${APP_URL}/health" -UseBasicParsing).StatusCode
+                    Write-Output "Status /health: \$health"
+                    if (\$health -ne 200) { exit 1 }
 
-                    REDIRECT_CODE=$(curl -s -o /dev/null -w "%{http_code}" "${APP_URL}/${SAMPLE_CODE}")
-                    echo "Status /${SAMPLE_CODE}: ${REDIRECT_CODE}"
-                    test "$REDIRECT_CODE" = "302"
-                '''
+                    try {
+                        \$resp = Invoke-WebRequest -Uri "${APP_URL}/${SAMPLE_CODE}" -MaximumRedirection 0 -UseBasicParsing
+                        \$code = \$resp.StatusCode
+                    } catch [System.Net.WebException] {
+                        \$code = [int]\$_.Exception.Response.StatusCode
+                    }
+                    Write-Output "Status /${SAMPLE_CODE}: \$code"
+                    if (\$code -ne 302) { exit 1 }
+                """
             }
         }
     }
@@ -86,13 +88,13 @@ pipeline {
             echo "Pipeline BERHASIL (Build #${env.BUILD_NUMBER}) | Tag: ${TAG_VERSION} & ${TAG_LATEST}"
         }
         failure {
-            echo "Pipeline GAGAL pada Build #${env.BUILD_NUMBER}. Periksa console log untuk detail error."
+            echo "Pipeline GAGAL pada Build #${env.BUILD_NUMBER}. Periksa Console Output untuk detail error."
         }
         always {
-            sh '''
-                docker rmi ${IMAGE_NAME}:tester-${TAG_VERSION} 2>/dev/null || true
-                docker logout || true
-            '''
+            bat """
+                docker rmi %IMAGE_NAME%:tester-${TAG_VERSION} 2>nul || exit 0
+                docker logout 2>nul || exit 0
+            """
             cleanWs()
         }
     }
