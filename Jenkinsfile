@@ -1,4 +1,3 @@
-```groovy
 pipeline {
     agent any
 
@@ -149,7 +148,7 @@ pipeline {
                     docker exec pendekin-app php artisan cache:clear
 
                     if %ERRORLEVEL% NEQ 0 (
-                        echo Cache Redis gagal dibersihkan.
+                        echo Cache application gagal dibersihkan.
                         exit /b 1
                     )
 
@@ -272,4 +271,3 @@ pipeline {
         }
     }
 }
-```
