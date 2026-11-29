@@ -1,4 +1,3 @@
-```php
 <?php
 
 use App\Http\Controllers\ShortLinkController;
@@ -27,4 +26,3 @@ Route::get('/health', function () {
 Route::get('/{code}', [ShortLinkController::class, 'redirect'])
     ->where('code', '[A-Za-z0-9-]+')
     ->name('short-links.redirect');
-```
