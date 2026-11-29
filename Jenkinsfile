@@ -165,7 +165,12 @@ pipeline {
                     echo.
                     echo Menunggu application container...
 
-                    timeout /t 5 /nobreak >nul
+                    powershell -Command "Start-Sleep -Seconds 5"
+
+                    if %ERRORLEVEL% NEQ 0 (
+                        echo Gagal menunggu application container.
+                        exit /b 1
+                    )
 
                     echo.
                     echo ========================================
