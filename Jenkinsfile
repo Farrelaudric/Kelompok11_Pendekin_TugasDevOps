@@ -211,29 +211,17 @@ pipeline {
 
                     Write-Output "Memeriksa redirect /${SAMPLE_CODE}..."
 
-                    try {
-                        \$resp = Invoke-WebRequest `
-                            -Uri "${APP_URL}/${SAMPLE_CODE}" `
-                            -MaximumRedirection 0 `
-                            -UseBasicParsing `
-                            -ErrorAction Stop
+                    \$redirectCode = & curl.exe `
+                        -s `
+                        -o NUL `
+                        -w "%{http_code}" `
+                        --max-redirs 0 `
+                        "${APP_URL}/${SAMPLE_CODE}"
 
-                        \$code = \$resp.StatusCode
-                    }
-                    catch [System.Net.WebException] {
-                        if (\$_.Exception.Response) {
-                            \$code = [int]\$_.Exception.Response.StatusCode
-                        }
-                        else {
-                            Write-Error "Redirect test gagal."
-                            exit 1
-                        }
-                    }
+                    Write-Output "Status /${SAMPLE_CODE}: \$redirectCode"
 
-                    Write-Output "Status /${SAMPLE_CODE}: \$code"
-
-                    if (\$code -ne 302) {
-                        Write-Error "Redirect test gagal."
+                    if (\$redirectCode -ne "302") {
+                        Write-Error "Redirect test gagal. Status yang diterima: \$redirectCode"
                         exit 1
                     }
 
