@@ -2,7 +2,7 @@ pipeline {
     agent any
 
     environment {
-        DOCKERHUB_CREDS = 'dockerhub-credentials'
+        DOCKERHUB_CREDS = 'dockerhub-test'
         IMAGE_NAME      = 'pendekin'
         SHORT_SHA       = ''
         TAG_VERSION     = ''
@@ -37,7 +37,13 @@ pipeline {
 
         stage('Build Image') {
             steps {
-                withCredentials([usernamePassword(credentialsId: "${DOCKERHUB_CREDS}", usernameVariable: 'DOCKERHUB_CREDS_USR', passwordVariable: 'DOCKERHUB_CREDS_PSW')]) {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: "${DOCKERHUB_CREDS}",
+                        usernameVariable: 'DOCKERHUB_CREDS_USR',
+                        passwordVariable: 'DOCKERHUB_CREDS_PSW'
+                    )
+                ]) {
                     bat """
                         set "PATH=%DOCKER_BIN%;%PATH%"
                         docker build --target runtime -t %DOCKERHUB_CREDS_USR%/%IMAGE_NAME%:${TAG_VERSION} -t %DOCKERHUB_CREDS_USR%/%IMAGE_NAME%:%TAG_LATEST% .
@@ -48,12 +54,24 @@ pipeline {
 
         stage('Push Image') {
             steps {
-                withCredentials([usernamePassword(credentialsId: "${DOCKERHUB_CREDS}", usernameVariable: 'DOCKERHUB_CREDS_USR', passwordVariable: 'DOCKERHUB_CREDS_PSW')]) {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: "${DOCKERHUB_CREDS}",
+                        usernameVariable: 'DOCKERHUB_CREDS_USR',
+                        passwordVariable: 'DOCKERHUB_CREDS_PSW'
+                    )
+                ]) {
                     bat """
                         set "PATH=%DOCKER_BIN%;%PATH%"
-                        echo %DOCKERHUB_CREDS_PSW% | docker login -u %DOCKERHUB_CREDS_USR% --password-stdin
+
+                        powershell -NoProfile -Command "$env:DOCKERHUB_CREDS_PSW | docker login -u $env:DOCKERHUB_CREDS_USR --password-stdin"
+                        if errorlevel 1 exit /b 1
+
                         docker push %DOCKERHUB_CREDS_USR%/%IMAGE_NAME%:${TAG_VERSION}
+                        if errorlevel 1 exit /b 1
+
                         docker push %DOCKERHUB_CREDS_USR%/%IMAGE_NAME%:%TAG_LATEST%
+                        if errorlevel 1 exit /b 1
                     """
                 }
             }
@@ -81,6 +99,7 @@ pipeline {
                     } catch [System.Net.WebException] {
                         \$code = [int]\$_.Exception.Response.StatusCode
                     }
+
                     Write-Output "Status /${SAMPLE_CODE}: \$code"
                     if (\$code -ne 302) { exit 1 }
                 """
@@ -92,15 +111,18 @@ pipeline {
         success {
             echo "Pipeline BERHASIL (Build #${env.BUILD_NUMBER}) | Tag: ${TAG_VERSION} & ${TAG_LATEST}"
         }
+
         failure {
             echo "Pipeline GAGAL pada Build #${env.BUILD_NUMBER}. Periksa Console Output untuk detail error."
         }
+
         always {
             bat """
                 set "PATH=%DOCKER_BIN%;%PATH%"
                 docker rmi %IMAGE_NAME%:tester-${TAG_VERSION} 2>nul || exit 0
                 docker logout 2>nul || exit 0
             """
+
             cleanWs()
         }
     }
