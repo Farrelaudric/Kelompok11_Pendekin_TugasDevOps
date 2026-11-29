@@ -1,3 +1,4 @@
+```groovy
 pipeline {
     agent any
 
@@ -132,7 +133,45 @@ pipeline {
                         exit /b 1
                     )
 
+                    echo.
+                    echo Membersihkan Laravel cache...
+
+                    docker exec pendekin-app php artisan optimize:clear
+
+                    if %ERRORLEVEL% NEQ 0 (
+                        echo Pembersihan Laravel cache gagal.
+                        exit /b 1
+                    )
+
+                    echo.
+                    echo Membersihkan application cache...
+
+                    docker exec pendekin-app php artisan cache:clear
+
+                    if %ERRORLEVEL% NEQ 0 (
+                        echo Cache Redis gagal dibersihkan.
+                        exit /b 1
+                    )
+
+                    echo.
+                    echo Restart application container...
+
+                    docker restart pendekin-app
+
+                    if %ERRORLEVEL% NEQ 0 (
+                        echo Restart container gagal.
+                        exit /b 1
+                    )
+
+                    echo.
+                    echo Menunggu application container...
+
+                    timeout /t 5 /nobreak >nul
+
+                    echo.
+                    echo ========================================
                     echo Deploy berhasil.
+                    echo ========================================
                 """
             }
         }
@@ -233,3 +272,4 @@ pipeline {
         }
     }
 }
+```
