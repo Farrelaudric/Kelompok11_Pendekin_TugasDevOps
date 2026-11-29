@@ -18,9 +18,9 @@ pipeline {
                 checkout scm
                 script {
                     def fullCommit = env.GIT_COMMIT ?: ''
-                    SHORT_SHA      = fullCommit ? fullCommit.take(7) : 'unknown'
-                    TAG_VERSION    = "${env.BUILD_NUMBER}-${SHORT_SHA}"
-                    echo "Commit SHA: ${SHORT_SHA} | Tag: ${TAG_VERSION}"
+                    env.SHORT_SHA = fullCommit ? fullCommit.take(7) : 'unknown'
+                    env.TAG_VERSION = "${env.BUILD_NUMBER}-${env.SHORT_SHA}"
+                    echo "Commit SHA: ${env.SHORT_SHA} | Tag: ${env.TAG_VERSION}"
                 }
             }
         }
@@ -30,7 +30,7 @@ pipeline {
                 bat """
                     set "PATH=%DOCKER_BIN%;%PATH%"
                     echo Menjalankan pengujian Docker stage tester...
-                    docker build --target tester -t %IMAGE_NAME%:tester-${TAG_VERSION} .
+                    docker build --target tester -t %IMAGE_NAME%:tester-%TAG_VERSION% .
                 """
             }
         }
@@ -46,7 +46,7 @@ pipeline {
                 ]) {
                     bat """
                         set "PATH=%DOCKER_BIN%;%PATH%"
-                        docker build --target runtime -t %DOCKERHUB_CREDS_USR%/%IMAGE_NAME%:${TAG_VERSION} -t %DOCKERHUB_CREDS_USR%/%IMAGE_NAME%:%TAG_LATEST% .
+                        docker build --target runtime -t %DOCKERHUB_CREDS_USR%/%IMAGE_NAME%:%TAG_VERSION% -t %DOCKERHUB_CREDS_USR%/%IMAGE_NAME%:%TAG_LATEST% .
                     """
                 }
             }
@@ -61,18 +61,25 @@ pipeline {
                         passwordVariable: 'DOCKERHUB_CREDS_PSW'
                     )
                 ]) {
-                    bat """
-                        set "PATH=%DOCKER_BIN%;%PATH%"
+                    powershell '''
+                        $env:DOCKERHUB_CREDS_PSW | docker login -u $env:DOCKERHUB_CREDS_USR --password-stdin
 
-                        powershell -NoProfile -Command "$env:DOCKERHUB_CREDS_PSW | docker login -u $env:DOCKERHUB_CREDS_USR --password-stdin"
-                        if errorlevel 1 exit /b 1
+                        if ($LASTEXITCODE -ne 0) {
+                            exit 1
+                        }
 
-                        docker push %DOCKERHUB_CREDS_USR%/%IMAGE_NAME%:${TAG_VERSION}
-                        if errorlevel 1 exit /b 1
+                        docker push "$env:DOCKERHUB_CREDS_USR/$env:IMAGE_NAME:$env:TAG_VERSION"
 
-                        docker push %DOCKERHUB_CREDS_USR%/%IMAGE_NAME%:%TAG_LATEST%
-                        if errorlevel 1 exit /b 1
-                    """
+                        if ($LASTEXITCODE -ne 0) {
+                            exit 1
+                        }
+
+                        docker push "$env:DOCKERHUB_CREDS_USR/$env:IMAGE_NAME:$env:TAG_LATEST"
+
+                        if ($LASTEXITCODE -ne 0) {
+                            exit 1
+                        }
+                    '''
                 }
             }
         }
@@ -91,7 +98,10 @@ pipeline {
                 powershell """
                     \$health = (Invoke-WebRequest -Uri "${APP_URL}/health" -UseBasicParsing).StatusCode
                     Write-Output "Status /health: \$health"
-                    if (\$health -ne 200) { exit 1 }
+
+                    if (\$health -ne 200) {
+                        exit 1
+                    }
 
                     try {
                         \$resp = Invoke-WebRequest -Uri "${APP_URL}/${SAMPLE_CODE}" -MaximumRedirection 0 -UseBasicParsing
@@ -101,7 +111,10 @@ pipeline {
                     }
 
                     Write-Output "Status /${SAMPLE_CODE}: \$code"
-                    if (\$code -ne 302) { exit 1 }
+
+                    if (\$code -ne 302) {
+                        exit 1
+                    }
                 """
             }
         }
@@ -109,7 +122,7 @@ pipeline {
 
     post {
         success {
-            echo "Pipeline BERHASIL (Build #${env.BUILD_NUMBER}) | Tag: ${TAG_VERSION} & ${TAG_LATEST}"
+            echo "Pipeline BERHASIL (Build #${env.BUILD_NUMBER}) | Tag: ${env.TAG_VERSION} & ${env.TAG_LATEST}"
         }
 
         failure {
@@ -119,7 +132,7 @@ pipeline {
         always {
             bat """
                 set "PATH=%DOCKER_BIN%;%PATH%"
-                docker rmi %IMAGE_NAME%:tester-${TAG_VERSION} 2>nul || exit 0
+                docker rmi %IMAGE_NAME%:tester-%TAG_VERSION% 2>nul || exit 0
                 docker logout 2>nul || exit 0
             """
 
