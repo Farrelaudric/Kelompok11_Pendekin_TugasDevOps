@@ -2,12 +2,11 @@ pipeline {
     agent any
 
     environment {
-        DOCKERHUB_CREDS = 'dockerhub-v2'
-        IMAGE_NAME      = 'pendekin'
-        TAG_LATEST      = 'latest'
-        APP_URL         = 'http://127.0.0.1:8000'
-        SAMPLE_CODE     = 'ready245'
-        DOCKER_BIN      = 'C:\\Program Files\\Docker\\Docker\\resources\\bin'
+        IMAGE_NAME  = 'revanphs710/pendekin'
+        TAG_LATEST  = 'latest'
+        APP_URL     = 'http://127.0.0.1:8000'
+        SAMPLE_CODE = 'ready245'
+        DOCKER_BIN  = 'C:\\Program Files\\Docker\\Docker\\resources\\bin'
     }
 
     stages {
@@ -28,100 +27,92 @@ pipeline {
                 bat """
                     set "PATH=%DOCKER_BIN%;%PATH%"
 
+                    echo ========================================
+                    echo TEST
+                    echo ========================================
+
                     echo Menjalankan pengujian Docker stage tester...
 
-                    docker build --target tester -t %IMAGE_NAME%:tester-%BUILD_NUMBER% .
+                    docker build --target tester ^
+                        -t pendekin:tester-%BUILD_NUMBER% .
+
+                    if %ERRORLEVEL% NEQ 0 (
+                        echo Test gagal.
+                        exit /b 1
+                    )
+
+                    echo Test berhasil.
                 """
             }
         }
 
         stage('Build Image') {
             steps {
-                withCredentials([
-                    usernamePassword(
-                        credentialsId: "${DOCKERHUB_CREDS}",
-                        usernameVariable: 'DOCKERHUB_CREDS_USR',
-                        passwordVariable: 'DOCKERHUB_CREDS_PSW'
-                    )
-                ]) {
-                    bat """
-                        set "PATH=%DOCKER_BIN%;%PATH%"
+                bat """
+                    set "PATH=%DOCKER_BIN%;%PATH%"
 
-                        docker build --target runtime ^
-                            -t %DOCKERHUB_CREDS_USR%/%IMAGE_NAME%:%BUILD_NUMBER% ^
-                            -t %DOCKERHUB_CREDS_USR%/%IMAGE_NAME%:%TAG_LATEST% .
-                    """
-                }
+                    echo ========================================
+                    echo BUILD IMAGE
+                    echo ========================================
+
+                    docker build --target runtime ^
+                        -t %IMAGE_NAME%:%BUILD_NUMBER% ^
+                        -t %IMAGE_NAME%:%TAG_LATEST% .
+
+                    if %ERRORLEVEL% NEQ 0 (
+                        echo Build image gagal.
+                        exit /b 1
+                    )
+
+                    echo Build image berhasil.
+                    echo Image: %IMAGE_NAME%:%BUILD_NUMBER%
+                    echo Image: %IMAGE_NAME%:%TAG_LATEST%
+                """
             }
         }
 
         stage('Push Image') {
             steps {
-                withCredentials([
-                    usernamePassword(
-                        credentialsId: "${DOCKERHUB_CREDS}",
-                        usernameVariable: 'DOCKERHUB_CREDS_USR',
-                        passwordVariable: 'DOCKERHUB_CREDS_PSW'
+                bat """
+                    set "PATH=%DOCKER_BIN%;%PATH%"
+
+                    echo ========================================
+                    echo PUSH IMAGE KE DOCKER HUB
+                    echo ========================================
+
+                    echo Mengecek Docker...
+                    docker info
+
+                    if %ERRORLEVEL% NEQ 0 (
+                        echo Docker tidak dapat diakses.
+                        exit /b 1
                     )
-                ]) {
-                    powershell '''
-                        Write-Output "========================================"
-                        Write-Output "DIAGNOSTIK DOCKER HUB"
-                        Write-Output "========================================"
 
-                        Write-Output "Username Jenkins: $env:DOCKERHUB_CREDS_USR"
+                    echo.
+                    echo Push image: %IMAGE_NAME%:%BUILD_NUMBER%
 
-                        $passwordAvailable = -not [string]::IsNullOrEmpty(
-                            $env:DOCKERHUB_CREDS_PSW
-                        )
+                    docker push %IMAGE_NAME%:%BUILD_NUMBER%
 
-                        Write-Output "Password tersedia: $passwordAvailable"
+                    if %ERRORLEVEL% NEQ 0 (
+                        echo Push tag version gagal.
+                        exit /b 1
+                    )
 
-                        if (-not $passwordAvailable) {
-                            Write-Error "Password credential Jenkins tidak tersedia."
-                            exit 1
-                        }
+                    echo.
+                    echo Push image: %IMAGE_NAME%:%TAG_LATEST%
 
-                        Write-Output "Mencoba login ke Docker Hub..."
+                    docker push %IMAGE_NAME%:%TAG_LATEST%
 
-                        $env:DOCKERHUB_CREDS_PSW |
-                            docker login `
-                                -u $env:DOCKERHUB_CREDS_USR `
-                                --password-stdin
+                    if %ERRORLEVEL% NEQ 0 (
+                        echo Push tag latest gagal.
+                        exit /b 1
+                    )
 
-                        if ($LASTEXITCODE -ne 0) {
-                            Write-Error "Docker Hub login gagal."
-                            exit 1
-                        }
-
-                        Write-Output "Docker Hub login berhasil."
-
-                        $image = "$env:DOCKERHUB_CREDS_USR/pendekin"
-                        $tagVersion = $env:BUILD_NUMBER
-
-                        Write-Output "Push image: ${image}:${tagVersion}"
-
-                        docker push "${image}:${tagVersion}"
-
-                        if ($LASTEXITCODE -ne 0) {
-                            Write-Error "Push tag version gagal."
-                            exit 1
-                        }
-
-                        Write-Output "Push image: ${image}:latest"
-
-                        docker push "${image}:latest"
-
-                        if ($LASTEXITCODE -ne 0) {
-                            Write-Error "Push tag latest gagal."
-                            exit 1
-                        }
-
-                        Write-Output "========================================"
-                        Write-Output "Docker Hub push berhasil."
-                        Write-Output "========================================"
-                    '''
-                }
+                    echo.
+                    echo ========================================
+                    echo Docker Hub push berhasil.
+                    echo ========================================
+                """
             }
         }
 
@@ -130,9 +121,18 @@ pipeline {
                 bat """
                     set "PATH=%DOCKER_BIN%;%PATH%"
 
-                    echo Menjalankan Docker Compose...
+                    echo ========================================
+                    echo DEPLOY DOCKER COMPOSE
+                    echo ========================================
 
                     docker compose -f compose.yaml up -d --build --remove-orphans
+
+                    if %ERRORLEVEL% NEQ 0 (
+                        echo Deploy gagal.
+                        exit /b 1
+                    )
+
+                    echo Deploy berhasil.
                 """
             }
         }
@@ -140,12 +140,24 @@ pipeline {
         stage('Smoke Test') {
             steps {
                 powershell """
+                    Write-Output "========================================"
+                    Write-Output "SMOKE TEST"
+                    Write-Output "========================================"
+
                     Write-Output "Memeriksa endpoint /health..."
 
-                    \$health = (Invoke-WebRequest `
-                        -Uri "${APP_URL}/health" `
-                        -UseBasicParsing
-                    ).StatusCode
+                    try {
+                        \$healthResponse = Invoke-WebRequest `
+                            -Uri "${APP_URL}/health" `
+                            -UseBasicParsing `
+                            -ErrorAction Stop
+
+                        \$health = \$healthResponse.StatusCode
+                    }
+                    catch {
+                        Write-Error "Endpoint /health tidak dapat diakses."
+                        exit 1
+                    }
 
                     Write-Output "Status /health: \$health"
 
@@ -160,12 +172,19 @@ pipeline {
                         \$resp = Invoke-WebRequest `
                             -Uri "${APP_URL}/${SAMPLE_CODE}" `
                             -MaximumRedirection 0 `
-                            -UseBasicParsing
+                            -UseBasicParsing `
+                            -ErrorAction Stop
 
                         \$code = \$resp.StatusCode
                     }
                     catch [System.Net.WebException] {
-                        \$code = [int]\$_.Exception.Response.StatusCode
+                        if (\$_.Exception.Response) {
+                            \$code = [int]\$_.Exception.Response.StatusCode
+                        }
+                        else {
+                            Write-Error "Redirect test gagal."
+                            exit 1
+                        }
                     }
 
                     Write-Output "Status /${SAMPLE_CODE}: \$code"
@@ -175,7 +194,9 @@ pipeline {
                         exit 1
                     }
 
+                    Write-Output "========================================"
                     Write-Output "Smoke Test berhasil."
+                    Write-Output "========================================"
                 """
             }
         }
@@ -189,8 +210,8 @@ pipeline {
             echo "Build #${env.BUILD_NUMBER}"
             echo "========================================"
 
-            echo "Image: ${env.DOCKERHUB_CREDS}/${env.IMAGE_NAME}:${env.BUILD_NUMBER}"
-            echo "Image: ${env.DOCKERHUB_CREDS}/${env.IMAGE_NAME}:latest"
+            echo "Image: ${env.IMAGE_NAME}:${env.BUILD_NUMBER}"
+            echo "Image: ${env.IMAGE_NAME}:${env.TAG_LATEST}"
         }
 
         failure {
@@ -205,9 +226,7 @@ pipeline {
             bat """
                 set "PATH=%DOCKER_BIN%;%PATH%"
 
-                docker rmi %IMAGE_NAME%:tester-%BUILD_NUMBER% 2>nul || exit 0
-
-                docker logout 2>nul || exit 0
+                docker rmi pendekin:tester-%BUILD_NUMBER% 2>nul || exit 0
             """
 
             cleanWs()
