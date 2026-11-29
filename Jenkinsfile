@@ -65,19 +65,39 @@ pipeline {
                     )
                 ]) {
                     powershell '''
-                        $user = $env:DOCKERHUB_CREDS_USR
-                        $pass = $env:DOCKERHUB_CREDS_PSW
-                        $image = "$user/pendekin"
-                        $tagVersion = $env:BUILD_NUMBER
+                        Write-Output "========================================"
+                        Write-Output "DIAGNOSTIK DOCKER HUB"
+                        Write-Output "========================================"
 
-                        Write-Output "Login ke Docker Hub..."
+                        Write-Output "Username Jenkins: $env:DOCKERHUB_CREDS_USR"
 
-                        $pass | docker login -u $user --password-stdin
+                        $passwordAvailable = -not [string]::IsNullOrEmpty(
+                            $env:DOCKERHUB_CREDS_PSW
+                        )
+
+                        Write-Output "Password tersedia: $passwordAvailable"
+
+                        if (-not $passwordAvailable) {
+                            Write-Error "Password credential Jenkins tidak tersedia."
+                            exit 1
+                        }
+
+                        Write-Output "Mencoba login ke Docker Hub..."
+
+                        $env:DOCKERHUB_CREDS_PSW |
+                            docker login `
+                                -u $env:DOCKERHUB_CREDS_USR `
+                                --password-stdin
 
                         if ($LASTEXITCODE -ne 0) {
                             Write-Error "Docker Hub login gagal."
                             exit 1
                         }
+
+                        Write-Output "Docker Hub login berhasil."
+
+                        $image = "$env:DOCKERHUB_CREDS_USR/pendekin"
+                        $tagVersion = $env:BUILD_NUMBER
 
                         Write-Output "Push image: ${image}:${tagVersion}"
 
@@ -97,7 +117,9 @@ pipeline {
                             exit 1
                         }
 
+                        Write-Output "========================================"
                         Write-Output "Docker Hub push berhasil."
+                        Write-Output "========================================"
                     '''
                 }
             }
@@ -108,6 +130,8 @@ pipeline {
                 bat """
                     set "PATH=%DOCKER_BIN%;%PATH%"
 
+                    echo Menjalankan Docker Compose...
+
                     docker compose -f compose.yaml up -d --build --remove-orphans
                 """
             }
@@ -116,6 +140,8 @@ pipeline {
         stage('Smoke Test') {
             steps {
                 powershell """
+                    Write-Output "Memeriksa endpoint /health..."
+
                     \$health = (Invoke-WebRequest `
                         -Uri "${APP_URL}/health" `
                         -UseBasicParsing
@@ -127,6 +153,8 @@ pipeline {
                         Write-Error "Health check gagal."
                         exit 1
                     }
+
+                    Write-Output "Memeriksa redirect /${SAMPLE_CODE}..."
 
                     try {
                         \$resp = Invoke-WebRequest `
@@ -156,13 +184,21 @@ pipeline {
     post {
 
         success {
-            echo "Pipeline BERHASIL - Build #${env.BUILD_NUMBER}"
+            echo "========================================"
+            echo "PIPELINE BERHASIL"
+            echo "Build #${env.BUILD_NUMBER}"
+            echo "========================================"
+
             echo "Image: ${env.DOCKERHUB_CREDS}/${env.IMAGE_NAME}:${env.BUILD_NUMBER}"
             echo "Image: ${env.DOCKERHUB_CREDS}/${env.IMAGE_NAME}:latest"
         }
 
         failure {
-            echo "Pipeline GAGAL pada Build #${env.BUILD_NUMBER}. Periksa Console Output untuk detail error."
+            echo "========================================"
+            echo "PIPELINE GAGAL"
+            echo "Build #${env.BUILD_NUMBER}"
+            echo "Periksa Console Output untuk detail error."
+            echo "========================================"
         }
 
         always {
