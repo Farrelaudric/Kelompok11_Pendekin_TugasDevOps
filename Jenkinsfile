@@ -4,7 +4,6 @@ pipeline {
     environment {
         DOCKERHUB_CREDS = 'dockerhub-test'
         IMAGE_NAME      = 'pendekin'
-        SHORT_SHA       = ''
         TAG_VERSION     = ''
         TAG_LATEST      = 'latest'
         APP_URL         = 'http://127.0.0.1:8000'
@@ -19,15 +18,10 @@ pipeline {
                 checkout scm
 
                 script {
-                    def fullCommit = bat(
-                        script: '@git rev-parse HEAD',
-                        returnStdout: true
-                    ).trim()
+                    env.TAG_VERSION = "${env.BUILD_NUMBER}"
 
-                    env.SHORT_SHA = fullCommit.take(7)
-                    env.TAG_VERSION = "${env.BUILD_NUMBER}-${env.SHORT_SHA}"
-
-                    echo "Commit SHA: ${env.SHORT_SHA} | Tag: ${env.TAG_VERSION}"
+                    echo "Build Number: ${env.BUILD_NUMBER}"
+                    echo "Tag Image: ${env.TAG_VERSION}"
                 }
             }
         }
