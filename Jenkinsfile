@@ -13,13 +13,20 @@ pipeline {
     }
 
     stages {
+
         stage('Checkout') {
             steps {
                 checkout scm
+
                 script {
-                    def fullCommit = env.GIT_COMMIT ?: ''
-                    env.SHORT_SHA = fullCommit ? fullCommit.take(7) : 'unknown'
+                    def fullCommit = bat(
+                        script: '@git rev-parse HEAD',
+                        returnStdout: true
+                    ).trim()
+
+                    env.SHORT_SHA = fullCommit.take(7)
                     env.TAG_VERSION = "${env.BUILD_NUMBER}-${env.SHORT_SHA}"
+
                     echo "Commit SHA: ${env.SHORT_SHA} | Tag: ${env.TAG_VERSION}"
                 }
             }
@@ -29,7 +36,9 @@ pipeline {
             steps {
                 bat """
                     set "PATH=%DOCKER_BIN%;%PATH%"
+
                     echo Menjalankan pengujian Docker stage tester...
+
                     docker build --target tester -t %IMAGE_NAME%:tester-%TAG_VERSION% .
                 """
             }
@@ -46,7 +55,10 @@ pipeline {
                 ]) {
                     bat """
                         set "PATH=%DOCKER_BIN%;%PATH%"
-                        docker build --target runtime -t %DOCKERHUB_CREDS_USR%/%IMAGE_NAME%:%TAG_VERSION% -t %DOCKERHUB_CREDS_USR%/%IMAGE_NAME%:%TAG_LATEST% .
+
+                        docker build --target runtime ^
+                            -t %DOCKERHUB_CREDS_USR%/%IMAGE_NAME%:%TAG_VERSION% ^
+                            -t %DOCKERHUB_CREDS_USR%/%IMAGE_NAME%:%TAG_LATEST% .
                     """
                 }
             }
@@ -62,23 +74,41 @@ pipeline {
                     )
                 ]) {
                     powershell '''
-                        $env:DOCKERHUB_CREDS_PSW | docker login -u $env:DOCKERHUB_CREDS_USR --password-stdin
+                        $user = $env:DOCKERHUB_CREDS_USR
+                        $pass = $env:DOCKERHUB_CREDS_PSW
+
+                        $image = "$user/pendekin"
+                        $tagVersion = $env:TAG_VERSION
+                        $tagLatest = $env:TAG_LATEST
+
+                        Write-Output "Login ke Docker Hub..."
+
+                        $pass | docker login -u $user --password-stdin
 
                         if ($LASTEXITCODE -ne 0) {
+                            Write-Error "Docker Hub login gagal."
                             exit 1
                         }
 
-                        docker push "$env:DOCKERHUB_CREDS_USR/$env:IMAGE_NAME:$env:TAG_VERSION"
+                        Write-Output "Push image: ${image}:${tagVersion}"
+
+                        docker push "${image}:${tagVersion}"
 
                         if ($LASTEXITCODE -ne 0) {
+                            Write-Error "Push tag version gagal."
                             exit 1
                         }
 
-                        docker push "$env:DOCKERHUB_CREDS_USR/$env:IMAGE_NAME:$env:TAG_LATEST"
+                        Write-Output "Push image: ${image}:${tagLatest}"
+
+                        docker push "${image}:${tagLatest}"
 
                         if ($LASTEXITCODE -ne 0) {
+                            Write-Error "Push tag latest gagal."
                             exit 1
                         }
+
+                        Write-Output "Docker Hub push berhasil."
                     '''
                 }
             }
@@ -88,6 +118,7 @@ pipeline {
             steps {
                 bat """
                     set "PATH=%DOCKER_BIN%;%PATH%"
+
                     docker compose -f compose.yaml up -d --build --remove-orphans
                 """
             }
@@ -96,31 +127,45 @@ pipeline {
         stage('Smoke Test') {
             steps {
                 powershell """
-                    \$health = (Invoke-WebRequest -Uri "${APP_URL}/health" -UseBasicParsing).StatusCode
+                    \$health = (Invoke-WebRequest `
+                        -Uri "${APP_URL}/health" `
+                        -UseBasicParsing
+                    ).StatusCode
+
                     Write-Output "Status /health: \$health"
 
                     if (\$health -ne 200) {
+                        Write-Error "Health check gagal."
                         exit 1
                     }
 
                     try {
-                        \$resp = Invoke-WebRequest -Uri "${APP_URL}/${SAMPLE_CODE}" -MaximumRedirection 0 -UseBasicParsing
+                        \$resp = Invoke-WebRequest `
+                            -Uri "${APP_URL}/${SAMPLE_CODE}" `
+                            -MaximumRedirection 0 `
+                            -UseBasicParsing
+
                         \$code = \$resp.StatusCode
-                    } catch [System.Net.WebException] {
+                    }
+                    catch [System.Net.WebException] {
                         \$code = [int]\$_.Exception.Response.StatusCode
                     }
 
                     Write-Output "Status /${SAMPLE_CODE}: \$code"
 
                     if (\$code -ne 302) {
+                        Write-Error "Redirect test gagal."
                         exit 1
                     }
+
+                    Write-Output "Smoke Test berhasil."
                 """
             }
         }
     }
 
     post {
+
         success {
             echo "Pipeline BERHASIL (Build #${env.BUILD_NUMBER}) | Tag: ${env.TAG_VERSION} & ${env.TAG_LATEST}"
         }
@@ -132,7 +177,9 @@ pipeline {
         always {
             bat """
                 set "PATH=%DOCKER_BIN%;%PATH%"
+
                 docker rmi %IMAGE_NAME%:tester-%TAG_VERSION% 2>nul || exit 0
+
                 docker logout 2>nul || exit 0
             """
 
