@@ -2,7 +2,7 @@ pipeline {
     agent any
 
     environment {
-        DOCKERHUB_CREDS = 'dockerhub-test'
+        DOCKERHUB_CREDS = 'dockerhub-v2'
         IMAGE_NAME      = 'pendekin'
         TAG_LATEST      = 'latest'
         APP_URL         = 'http://127.0.0.1:8000'
