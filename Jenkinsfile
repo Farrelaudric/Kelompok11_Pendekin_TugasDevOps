@@ -4,7 +4,6 @@ pipeline {
     environment {
         DOCKERHUB_CREDS = 'dockerhub-test'
         IMAGE_NAME      = 'pendekin'
-        TAG_VERSION     = ''
         TAG_LATEST      = 'latest'
         APP_URL         = 'http://127.0.0.1:8000'
         SAMPLE_CODE     = 'ready245'
@@ -17,12 +16,10 @@ pipeline {
             steps {
                 checkout scm
 
-                script {
-                    env.TAG_VERSION = "${env.BUILD_NUMBER}"
-
-                    echo "Build Number: ${env.BUILD_NUMBER}"
-                    echo "Tag Image: ${env.TAG_VERSION}"
-                }
+                bat """
+                    echo Build Number: %BUILD_NUMBER%
+                    echo Image Tag: %BUILD_NUMBER%
+                """
             }
         }
 
@@ -33,7 +30,7 @@ pipeline {
 
                     echo Menjalankan pengujian Docker stage tester...
 
-                    docker build --target tester -t %IMAGE_NAME%:tester-%TAG_VERSION% .
+                    docker build --target tester -t %IMAGE_NAME%:tester-%BUILD_NUMBER% .
                 """
             }
         }
@@ -51,7 +48,7 @@ pipeline {
                         set "PATH=%DOCKER_BIN%;%PATH%"
 
                         docker build --target runtime ^
-                            -t %DOCKERHUB_CREDS_USR%/%IMAGE_NAME%:%TAG_VERSION% ^
+                            -t %DOCKERHUB_CREDS_USR%/%IMAGE_NAME%:%BUILD_NUMBER% ^
                             -t %DOCKERHUB_CREDS_USR%/%IMAGE_NAME%:%TAG_LATEST% .
                     """
                 }
@@ -70,10 +67,8 @@ pipeline {
                     powershell '''
                         $user = $env:DOCKERHUB_CREDS_USR
                         $pass = $env:DOCKERHUB_CREDS_PSW
-
                         $image = "$user/pendekin"
-                        $tagVersion = $env:TAG_VERSION
-                        $tagLatest = $env:TAG_LATEST
+                        $tagVersion = $env:BUILD_NUMBER
 
                         Write-Output "Login ke Docker Hub..."
 
@@ -93,9 +88,9 @@ pipeline {
                             exit 1
                         }
 
-                        Write-Output "Push image: ${image}:${tagLatest}"
+                        Write-Output "Push image: ${image}:latest"
 
-                        docker push "${image}:${tagLatest}"
+                        docker push "${image}:latest"
 
                         if ($LASTEXITCODE -ne 0) {
                             Write-Error "Push tag latest gagal."
@@ -161,7 +156,9 @@ pipeline {
     post {
 
         success {
-            echo "Pipeline BERHASIL (Build #${env.BUILD_NUMBER}) | Tag: ${env.TAG_VERSION} & ${env.TAG_LATEST}"
+            echo "Pipeline BERHASIL - Build #${env.BUILD_NUMBER}"
+            echo "Image: ${env.DOCKERHUB_CREDS}/${env.IMAGE_NAME}:${env.BUILD_NUMBER}"
+            echo "Image: ${env.DOCKERHUB_CREDS}/${env.IMAGE_NAME}:latest"
         }
 
         failure {
@@ -172,7 +169,7 @@ pipeline {
             bat """
                 set "PATH=%DOCKER_BIN%;%PATH%"
 
-                docker rmi %IMAGE_NAME%:tester-%TAG_VERSION% 2>nul || exit 0
+                docker rmi %IMAGE_NAME%:tester-%BUILD_NUMBER% 2>nul || exit 0
 
                 docker logout 2>nul || exit 0
             """
