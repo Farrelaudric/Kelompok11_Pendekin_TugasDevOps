@@ -11,18 +11,8 @@ class ShortLink extends Model
 {
     use HasFactory;
 
-    /**
-     * The table associated with the model.
-     *
-     * @var string
-     */
     protected $table = 'short_links';
 
-    /**
-     * The attributes that are mass assignable.
-     *
-     * @var list<string>
-     */
     protected $fillable = [
         'code',
         'original_url',
@@ -30,11 +20,6 @@ class ShortLink extends Model
         'is_active',
     ];
 
-    /**
-     * Get the attributes that should be cast.
-     *
-     * @return array<string, string>
-     */
     protected function casts(): array
     {
         return [
@@ -43,17 +28,11 @@ class ShortLink extends Model
         ];
     }
 
-    /**
-     * Get the clicks recorded for this short link.
-     */
     public function clicks(): HasMany
     {
         return $this->hasMany(LinkClick::class, 'short_link_id');
     }
 
-    /**
-     * Get clicks aggregated per day using database grouping.
-     */
     public function getDailyStats(): Collection
     {
         return $this->clicks()
@@ -63,17 +42,11 @@ class ShortLink extends Model
             ->get();
     }
 
-    /**
-     * Determine if the short link has expired.
-     */
     public function isExpired(): bool
     {
         return $this->expires_at !== null && $this->expires_at->isPast();
     }
 
-    /**
-     * Get status label: Aktif, Nonaktif, or Expired.
-     */
     public function getStatusLabelAttribute(): string
     {
         if (! $this->is_active) {
@@ -87,9 +60,6 @@ class ShortLink extends Model
         return 'Aktif';
     }
 
-    /**
-     * Get human-readable formatted expiration time.
-     */
     public function getFormattedExpiresAtAttribute(): string
     {
         if (! $this->expires_at) {
@@ -99,18 +69,11 @@ class ShortLink extends Model
         return $this->expires_at->locale('id')->translatedFormat('d F Y, H:i');
     }
 
-    /**
-     * Determine if link can be deactivated.
-     */
     public function canBeDeactivated(): bool
     {
         return $this->is_active && ! $this->isExpired();
     }
 
-    /**
-     * Generate a unique 6-character alphanumeric random code.
-     * Automatically handles collision by generating a new code if already used.
-     */
     public static function generateUniqueCode(int $length = 6): string
     {
         $characters = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';

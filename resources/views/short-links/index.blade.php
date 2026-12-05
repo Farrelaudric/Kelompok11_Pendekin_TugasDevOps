@@ -238,7 +238,6 @@
             max-width: 100%;
         }
 
-        /* Links List Section */
         .links-section {
             margin-top: 40px;
             border-top: 1px solid #e2e8f0;
@@ -252,7 +251,6 @@
             margin-bottom: 18px;
         }
 
-        /* Responsive Table Container */
         .table-responsive {
             width: 100%;
             overflow-x: auto;
@@ -296,7 +294,6 @@
             background-color: #f8fafc;
         }
 
-        /* Column Specific Constraints */
         .cell-truncate-url {
             max-width: 220px;
             overflow: hidden;
@@ -362,7 +359,6 @@
             color: #1e293b;
         }
 
-        /* Status Badges */
         .status-badge-active {
             background-color: #dcfce7;
             color: #15803d;
@@ -506,7 +502,6 @@
             color: #64748b;
         }
 
-        /* Modal Styling (Completely outside the table) */
         .modal-overlay {
             position: fixed;
             top: 0;
