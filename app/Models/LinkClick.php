@@ -10,28 +10,13 @@ class LinkClick extends Model
 {
     use HasFactory;
 
-    /**
-     * The table associated with the model.
-     *
-     * @var string
-     */
     protected $table = 'link_clicks';
 
-    /**
-     * The attributes that are mass assignable.
-     *
-     * @var list<string>
-     */
     protected $fillable = [
         'short_link_id',
         'clicked_at',
     ];
 
-    /**
-     * Get the attributes that should be cast.
-     *
-     * @return array<string, string>
-     */
     protected function casts(): array
     {
         return [
@@ -39,9 +24,6 @@ class LinkClick extends Model
         ];
     }
 
-    /**
-     * Get the short link associated with this click.
-     */
     public function shortLink(): BelongsTo
     {
         return $this->belongsTo(ShortLink::class, 'short_link_id');
