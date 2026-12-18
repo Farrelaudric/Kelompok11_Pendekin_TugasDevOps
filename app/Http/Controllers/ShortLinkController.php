@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreShortLinkRequest;
 use App\Models\ShortLink;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\View\View;
 
@@ -78,29 +79,48 @@ class ShortLinkController extends Controller
     {
         $cacheKey = "shortlink:{$code}";
 
-        $shortLink = Cache::remember($cacheKey, now()->addHour(), function () use ($code) {
-            return ShortLink::where('code', $code)->first();
+        $payload = Cache::remember($cacheKey, now()->addHour(), function () use ($code) {
+            $shortLink = ShortLink::where('code', $code)->first();
+
+            if (! $shortLink) {
+                return null;
+            }
+
+            return [
+                'id' => $shortLink->id,
+                'code' => $shortLink->code,
+                'original_url' => $shortLink->original_url,
+                'is_active' => (bool) $shortLink->is_active,
+                'expires_at' => $shortLink->expires_at?->toIso8601String(),
+            ];
         });
+
+        if (! is_array($payload)) {
+            Cache::forget($cacheKey);
+            abort(404);
+        }
+
+        if (! ($payload['is_active'] ?? false)) {
+            Cache::forget($cacheKey);
+            abort(410, 'Link ini sudah tidak aktif.');
+        }
+
+        if (! empty($payload['expires_at']) && now()->greaterThan(Carbon::parse($payload['expires_at']))) {
+            Cache::forget($cacheKey);
+            abort(410, 'Link ini sudah kedaluwarsa.');
+        }
+
+        $shortLink = ShortLink::find($payload['id']);
 
         if (! $shortLink) {
             Cache::forget($cacheKey);
             abort(404);
         }
 
-        if (! $shortLink->is_active) {
-            Cache::forget($cacheKey);
-            abort(410, 'Link ini sudah tidak aktif.');
-        }
-
-        if ($shortLink->isExpired()) {
-            Cache::forget($cacheKey);
-            abort(410, 'Link ini sudah kedaluwarsa.');
-        }
-
         $shortLink->clicks()->create([
             'clicked_at' => now(),
         ]);
 
-        return redirect()->away($shortLink->original_url);
+        return redirect()->away($payload['original_url']);
     }
 }
