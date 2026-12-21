@@ -2,11 +2,12 @@ pipeline {
     agent any
 
     environment {
-        IMAGE_NAME  = 'revanphs710/pendekin'
-        TAG_LATEST  = 'latest'
-        APP_URL     = 'http://127.0.0.1:8000'
-        SAMPLE_CODE = 'ready245'
-        DOCKER_BIN  = 'C:\\Program Files\\Docker\\Docker\\resources\\bin'
+        IMAGE_NAME           = 'pradityareydava/pendekin'
+        TAG_LATEST           = 'latest'
+        APP_URL              = 'http://127.0.0.1:8000'
+        SAMPLE_CODE          = 'ready245'
+        REGISTRY_CREDENTIALS = 'dockerhub-credentials'
+        DOCKER_BIN           = 'C:\\Users\\HP\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin'
     }
 
     stages {
@@ -27,13 +28,18 @@ pipeline {
                 bat """
                     set "PATH=%DOCKER_BIN%;%PATH%"
 
+                    if not exist "%DOCKER_BIN%\\docker.exe" (
+                        echo docker.exe tidak ditemukan di %DOCKER_BIN%
+                        exit /b 1
+                    )
+
                     echo ========================================
                     echo TEST
                     echo ========================================
 
                     echo Menjalankan pengujian Docker stage tester...
 
-                    docker build --target tester ^
+                    "%DOCKER_BIN%\\docker.exe" build --target tester ^
                         -t pendekin:tester-%BUILD_NUMBER% .
 
                     if %ERRORLEVEL% NEQ 0 (
@@ -55,7 +61,7 @@ pipeline {
                     echo BUILD IMAGE
                     echo ========================================
 
-                    docker build --target runtime ^
+                    "%DOCKER_BIN%\\docker.exe" build --target runtime ^
                         -t %IMAGE_NAME%:%BUILD_NUMBER% ^
                         -t %IMAGE_NAME%:%TAG_LATEST% .
 
@@ -73,6 +79,16 @@ pipeline {
 
         stage('Push Image') {
             steps {
+                script {
+                    withCredentials([usernamePassword(credentialsId: "${REGISTRY_CREDENTIALS}", usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
+                        powershell """
+                            \$password = \$env:DOCKER_PASS | ConvertTo-SecureString -AsPlainText -Force
+                            \$creds = New-Object System.Management.Automation.PSCredential(\$env:DOCKER_USER, \$password)
+                            & "${env.DOCKER_BIN}\\docker.exe" login -u \$creds.UserName -p \$env:DOCKER_PASS
+                        """
+                    }
+                }
+
                 bat """
                     set "PATH=%DOCKER_BIN%;%PATH%"
 
@@ -81,7 +97,7 @@ pipeline {
                     echo ========================================
 
                     echo Mengecek Docker...
-                    docker info
+                    "%DOCKER_BIN%\\docker.exe" info
 
                     if %ERRORLEVEL% NEQ 0 (
                         echo Docker tidak dapat diakses.
@@ -91,7 +107,7 @@ pipeline {
                     echo.
                     echo Push image: %IMAGE_NAME%:%BUILD_NUMBER%
 
-                    docker push %IMAGE_NAME%:%BUILD_NUMBER%
+                    "%DOCKER_BIN%\\docker.exe" push %IMAGE_NAME%:%BUILD_NUMBER%
 
                     if %ERRORLEVEL% NEQ 0 (
                         echo Push tag version gagal.
@@ -101,7 +117,7 @@ pipeline {
                     echo.
                     echo Push image: %IMAGE_NAME%:%TAG_LATEST%
 
-                    docker push %IMAGE_NAME%:%TAG_LATEST%
+                    "%DOCKER_BIN%\\docker.exe" push %IMAGE_NAME%:%TAG_LATEST%
 
                     if %ERRORLEVEL% NEQ 0 (
                         echo Push tag latest gagal.
@@ -125,7 +141,7 @@ pipeline {
                     echo DEPLOY DOCKER COMPOSE
                     echo ========================================
 
-                    docker compose -f compose.yaml up -d --build --remove-orphans
+                    "%DOCKER_BIN%\\docker.exe" compose -f compose.yaml up -d --build --remove-orphans
 
                     if %ERRORLEVEL% NEQ 0 (
                         echo Deploy gagal.
@@ -135,7 +151,7 @@ pipeline {
                     echo.
                     echo Membersihkan Laravel cache...
 
-                    docker exec pendekin-app php artisan optimize:clear
+                    "%DOCKER_BIN%\\docker.exe" exec pendekin-app php artisan optimize:clear
 
                     if %ERRORLEVEL% NEQ 0 (
                         echo Pembersihan Laravel cache gagal.
@@ -145,7 +161,7 @@ pipeline {
                     echo.
                     echo Membersihkan application cache...
 
-                    docker exec pendekin-app php artisan cache:clear
+                    "%DOCKER_BIN%\\docker.exe" exec pendekin-app php artisan cache:clear
 
                     if %ERRORLEVEL% NEQ 0 (
                         echo Cache application gagal dibersihkan.
@@ -155,7 +171,7 @@ pipeline {
                     echo.
                     echo Restart application container...
 
-                    docker restart pendekin-app
+                    "%DOCKER_BIN%\\docker.exe" restart pendekin-app
 
                     if %ERRORLEVEL% NEQ 0 (
                         echo Restart container gagal.
@@ -257,7 +273,7 @@ pipeline {
             bat """
                 set "PATH=%DOCKER_BIN%;%PATH%"
 
-                docker rmi pendekin:tester-%BUILD_NUMBER% 2>nul
+                "%DOCKER_BIN%\\docker.exe" rmi pendekin:tester-%BUILD_NUMBER% 2>nul
                 exit /b 0
             """
 
