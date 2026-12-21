@@ -136,12 +136,21 @@ pipeline {
             steps {
                 bat """
                     set "PATH=%DOCKER_BIN%;%PATH%"
+                    set "COMPOSE_EXE=%DOCKER_BIN%\\docker-compose.exe"
 
                     echo ========================================
                     echo DEPLOY DOCKER COMPOSE
                     echo ========================================
 
-                    "%DOCKER_BIN%\\docker.exe" compose -f compose.yaml up -d --build --remove-orphans
+                    "%DOCKER_BIN%\\docker.exe" compose version >nul 2>nul
+                    if %ERRORLEVEL% EQU 0 (
+                        "%DOCKER_BIN%\\docker.exe" compose -f compose.yaml up -d --build --remove-orphans
+                    ) else if exist "%COMPOSE_EXE%" (
+                        "%COMPOSE_EXE%" -f compose.yaml up -d --build --remove-orphans
+                    ) else (
+                        echo Docker Compose tidak ditemukan di %DOCKER_BIN% maupun plugin docker.exe.
+                        exit /b 1
+                    )
 
                     if %ERRORLEVEL% NEQ 0 (
                         echo Deploy gagal.
