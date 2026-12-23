@@ -12,7 +12,7 @@ pipeline {
         APP_URL                  = 'http://127.0.0.1:8000'
         SAMPLE_CODE              = 'ready245'
         REGISTRY_CREDENTIALS     = 'dockerhub-credentials'
-        DOCKER_BIN               = 'C:\\Users\\farrelaudric\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin'
+        DOCKER_BIN               = 'C:\\DockerBin'
         COMPOSE_FILE             = 'compose.yaml'
         DOCKER_BUILDKIT          = '0'
         COMPOSE_DOCKER_CLI_BUILD = '0'
@@ -45,7 +45,9 @@ pipeline {
                     set "DOCKER_DIR=%DOCKER_BIN%"
 
                     if not exist "%DOCKER_DIR%\\docker.exe" (
-                        if exist "C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.exe" (
+                        if exist "C:\\Users\\farrelaudric\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe" (
+                            set "DOCKER_DIR=C:\\Users\\farrelaudric\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin"
+                        ) else if exist "C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.exe" (
                             set "DOCKER_DIR=C:\\Program Files\\Docker\\Docker\\resources\\bin"
                         )
                     )
