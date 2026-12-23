@@ -7,14 +7,14 @@ pipeline {
     }
 
     environment {
-        IMAGE_NAME           = 'farrelaudric/pendekin-app'
-        TAG_LATEST           = 'latest'
-        APP_URL              = 'http://127.0.0.1:8000'
-        SAMPLE_CODE          = 'ready245'
-        REGISTRY_CREDENTIALS = 'dockerhub-credentials'
-        DOCKER_BIN           = 'C:\\Users\\HP\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin'
-        COMPOSE_FILE         = 'compose.yaml'
-        DOCKER_BUILDKIT      = '1'
+        IMAGE_NAME               = 'farrelaudric/pendekin-app'
+        TAG_LATEST               = 'latest'
+        APP_URL                  = 'http://127.0.0.1:8000'
+        SAMPLE_CODE              = 'ready245'
+        REGISTRY_CREDENTIALS     = 'dockerhub-credentials'
+        DOCKER_BIN               = 'C:\\Users\\HP\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin'
+        COMPOSE_FILE             = 'compose.yaml'
+        DOCKER_BUILDKIT          = '1'
         COMPOSE_DOCKER_CLI_BUILD = '1'
     }
 
@@ -23,12 +23,17 @@ pipeline {
         stage('Checkout') {
             steps {
                 checkout scm
-
+                script {
+                    env.SHORT_SHA = bat(
+                        script: '@git rev-parse --short HEAD',
+                        returnStdout: true
+                    ).trim()
+                }
                 bat """
                     @echo off
-                    echo Build Number: %BUILD_NUMBER%
-                    echo Git Commit: %GIT_COMMIT%
-                    echo Image Tag: %IMAGE_NAME%:%BUILD_NUMBER%
+                    echo Build Number : %BUILD_NUMBER%
+                    echo Short SHA    : %SHORT_SHA%
+                    echo Image Target : %IMAGE_NAME%:%BUILD_NUMBER% ^| %IMAGE_NAME%:%SHORT_SHA% ^| %IMAGE_NAME%:%TAG_LATEST%
                 """
             }
         }
@@ -47,8 +52,6 @@ pipeline {
                     echo ========================================
                     echo TEST
                     echo ========================================
-                    echo Menjalankan pengujian Docker stage tester...
-
                     "%DOCKER_BIN%\\docker.exe" build --target tester ^
                         -t pendekin:tester-%BUILD_NUMBER% .
 
@@ -82,6 +85,7 @@ pipeline {
 
                     "%DOCKER_BIN%\\docker.exe" build --target runtime ^
                         -t %IMAGE_NAME%:%BUILD_NUMBER% ^
+                        -t %IMAGE_NAME%:%SHORT_SHA% ^
                         -t %IMAGE_NAME%:%TAG_LATEST% .
 
                     if %ERRORLEVEL% NEQ 0 (
@@ -89,9 +93,10 @@ pipeline {
                         exit /b 1
                     )
 
-                    echo Build image berhasil.
-                    echo Image: %IMAGE_NAME%:%BUILD_NUMBER%
-                    echo Image: %IMAGE_NAME%:%TAG_LATEST%
+                    echo Build image berhasil:
+                    echo - %IMAGE_NAME%:%BUILD_NUMBER%
+                    echo - %IMAGE_NAME%:%SHORT_SHA%
+                    echo - %IMAGE_NAME%:%TAG_LATEST%
                 """
             }
         }
@@ -108,10 +113,6 @@ pipeline {
                             $ErrorActionPreference = 'Stop'
                             $dockerExe = Join-Path $env:DOCKER_BIN 'docker.exe'
 
-                            if (-not (Test-Path $dockerExe)) {
-                                throw "docker.exe tidak ditemukan di $dockerExe"
-                            }
-
                             Write-Output "========================================"
                             Write-Output "LOGIN & PUSH KE DOCKER HUB"
                             Write-Output "========================================"
@@ -122,19 +123,18 @@ pipeline {
                             }
 
                             try {
-                                $tagBuild  = "$($env:IMAGE_NAME):$($env:BUILD_NUMBER)"
-                                $tagLatest = "$($env:IMAGE_NAME):$($env:TAG_LATEST)"
+                                $tags = @(
+                                    "$($env:IMAGE_NAME):$($env:BUILD_NUMBER)",
+                                    "$($env:IMAGE_NAME):$($env:SHORT_SHA)",
+                                    "$($env:IMAGE_NAME):$($env:TAG_LATEST)"
+                                )
 
-                                Write-Output "Push image: $tagBuild"
-                                & $dockerExe push $tagBuild
-                                if ($LASTEXITCODE -ne 0) {
-                                    throw "Push tag build gagal."
-                                }
-
-                                Write-Output "Push image: $tagLatest"
-                                & $dockerExe push $tagLatest
-                                if ($LASTEXITCODE -ne 0) {
-                                    throw "Push tag latest gagal."
+                                foreach ($tag in $tags) {
+                                    Write-Output "Push image: $tag"
+                                    & $dockerExe push $tag
+                                    if ($LASTEXITCODE -ne 0) {
+                                        throw "Push gagal untuk $tag"
+                                    }
                                 }
                             }
                             finally {
@@ -157,7 +157,7 @@ pipeline {
                     set "IMAGE_TAG=%BUILD_NUMBER%"
 
                     echo ========================================
-                    echo DEPLOY DOCKER COMPOSE (IMAGE-BASED)
+                    echo DEPLOY DOCKER COMPOSE (PULL ONLY)
                     echo ========================================
 
                     "%DOCKER_BIN%\\docker.exe" compose version >nul 2>nul
@@ -169,12 +169,12 @@ pipeline {
                         if %ERRORLEVEL% NEQ 0 exit /b 1
                     ) else if exist "%COMPOSE_EXE%" (
                         "%COMPOSE_EXE%" -f %COMPOSE_FILE% pull app
-                        if %ERRORLEVEL% NEQ - 0 exit /b 1
+                        if %ERRORLEVEL% NEQ 0 exit /b 1
 
                         "%COMPOSE_EXE%" -f %COMPOSE_FILE% up -d --no-build --remove-orphans
                         if %ERRORLEVEL% NEQ 0 exit /b 1
                     ) else (
-                        echo Docker Compose tidak ditemukan di %DOCKER_BIN% maupun plugin docker.exe.
+                        echo Docker Compose tidak ditemukan.
                         exit /b 1
                     )
 
@@ -182,16 +182,10 @@ pipeline {
                     powershell -Command "Start-Sleep -Seconds 8"
 
                     "%DOCKER_BIN%\\docker.exe" exec pendekin-app php artisan optimize:clear
-                    if %ERRORLEVEL% NEQ 0 (
-                        echo Pembersihan Laravel cache gagal.
-                        exit /b 1
-                    }
+                    if %ERRORLEVEL% NEQ 0 exit /b 1
 
                     "%DOCKER_BIN%\\docker.exe" exec pendekin-app php artisan cache:clear
-                    if %ERRORLEVEL% NEQ 0 (
-                        echo Cache application gagal dibersihkan.
-                        exit /b 1
-                    )
+                    if %ERRORLEVEL% NEQ 0 exit /b 1
 
                     echo Deploy berhasil.
                 """
@@ -207,22 +201,14 @@ pipeline {
                     Write-Output "SMOKE TEST"
                     Write-Output "========================================"
 
-                    Write-Output "Memeriksa endpoint /health..."
                     $healthResponse = Invoke-WebRequest -Uri "$($env:APP_URL)/health" -UseBasicParsing
                     $health = [int]$healthResponse.StatusCode
                     Write-Output "Status /health: $health"
+                    if ($health -ne 200) { throw "Health check gagal: $health" }
 
-                    if ($health -ne 200) {
-                        throw "Health check gagal. Status: $health"
-                    }
-
-                    Write-Output "Memeriksa redirect /$($env:SAMPLE_CODE)..."
                     $redirectCode = & curl.exe -s -o NUL -w "%{http_code}" --max-redirs 0 "$($env:APP_URL)/$($env:SAMPLE_CODE)"
                     Write-Output "Status /$($env:SAMPLE_CODE): $redirectCode"
-
-                    if ($redirectCode -ne "302") {
-                        throw "Redirect test gagal. Status yang diterima: $redirectCode"
-                    }
+                    if ($redirectCode -ne "302") { throw "Redirect gagal: $redirectCode" }
 
                     Write-Output "Smoke Test berhasil."
                 '''
@@ -232,20 +218,11 @@ pipeline {
 
     post {
         success {
-            echo "========================================"
-            echo "PIPELINE BERHASIL - Build #${env.BUILD_NUMBER}"
-            echo "Image: ${env.IMAGE_NAME}:${env.BUILD_NUMBER}"
-            echo "Image: ${env.IMAGE_NAME}:${env.TAG_LATEST}"
-            echo "========================================"
+            echo "PIPELINE BERHASIL - Build #${env.BUILD_NUMBER} (${env.SHORT_SHA})"
         }
-
         failure {
-            echo "========================================"
-            echo "PIPELINE GAGAL - Build #${env.BUILD_NUMBER}"
-            echo "Periksa Console Output untuk detail error."
-            echo "========================================"
+            echo "PIPELINE GAGAL - Build #${env.BUILD_NUMBER}. Cek Console Output."
         }
-
         always {
             script {
                 if (currentBuild.result != 'ABORTED') {
