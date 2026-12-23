@@ -14,8 +14,8 @@ pipeline {
         REGISTRY_CREDENTIALS     = 'dockerhub-credentials'
         DOCKER_BIN               = 'C:\\Users\\HP\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin'
         COMPOSE_FILE             = 'compose.yaml'
-        DOCKER_BUILDKIT          = '1'
-        COMPOSE_DOCKER_CLI_BUILD = '1'
+        DOCKER_BUILDKIT          = '0'
+        COMPOSE_DOCKER_CLI_BUILD = '0'
     }
 
     stages {
