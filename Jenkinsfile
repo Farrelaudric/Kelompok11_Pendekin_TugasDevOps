@@ -12,7 +12,7 @@ pipeline {
         APP_URL                  = 'http://127.0.0.1:8000'
         SAMPLE_CODE              = 'ready245'
         REGISTRY_CREDENTIALS     = 'dockerhub-credentials'
-        DOCKER_BIN               = 'C:\\DockerBin'
+        DOCKER_BIN               = 'C:\\Users\\HP\\AppData\\Local\\Programs\\Docker\\Docker\\resources\\bin'
         COMPOSE_FILE             = 'compose.yaml'
         DOCKER_BUILDKIT          = '0'
         COMPOSE_DOCKER_CLI_BUILD = '0'
@@ -29,12 +29,12 @@ pipeline {
                         returnStdout: true
                     ).trim()
                 }
-                bat """
+                bat '''
                     @echo off
                     echo Build Number : %BUILD_NUMBER%
                     echo Short SHA    : %SHORT_SHA%
                     echo Image Target : %IMAGE_NAME%:%BUILD_NUMBER% ^| %IMAGE_NAME%:%SHORT_SHA% ^| %IMAGE_NAME%:%TAG_LATEST%
-                """
+                '''
             }
         }
 
@@ -42,25 +42,20 @@ pipeline {
             steps {
                 bat '''
                     @echo off
-                    set "DOCKER_DIR=C:\\DockerBin"
-                    if not exist "%DOCKER_DIR%\\docker.exe" (
-                        set "DOCKER_DIR=C:\\Program Files\\Docker\\Docker\\resources\\bin"
-                    )
-                    set "PATH=%DOCKER_DIR%;%PATH%"
+                    set "PATH=%DOCKER_BIN%;%PATH%"
 
                     echo User Jenkins : %USERNAME%
-                    echo Docker Dir   : %DOCKER_DIR%
-                    dir /a "%DOCKER_DIR%\\docker.exe"
+                    echo Docker Dir   : %DOCKER_BIN%
 
-                    if not exist "%DOCKER_DIR%\\docker.exe" (
-                        echo docker.exe tidak ditemukan di %DOCKER_DIR%
+                    if not exist "%DOCKER_BIN%\\docker.exe" (
+                        echo docker.exe tidak ditemukan di %DOCKER_BIN%
                         exit /b 1
                     )
 
                     echo ========================================
                     echo TEST
                     echo ========================================
-                    "%DOCKER_DIR%\\docker.exe" build --target tester ^
+                    "%DOCKER_BIN%\\docker.exe" build --target tester ^
                         -t pendekin:tester-%BUILD_NUMBER% .
 
                     if %ERRORLEVEL% NEQ 0 (
@@ -68,7 +63,7 @@ pipeline {
                         exit /b 1
                     )
 
-                    "%DOCKER_DIR%\\docker.exe" run --rm pendekin:tester-%BUILD_NUMBER% ^
+                    "%DOCKER_BIN%\\docker.exe" run --rm pendekin:tester-%BUILD_NUMBER% ^
                         php artisan test
 
                     if %ERRORLEVEL% NEQ 0 (
@@ -83,7 +78,7 @@ pipeline {
 
         stage('Build Image') {
             steps {
-                bat """
+                bat '''
                     @echo off
                     set "PATH=%DOCKER_BIN%;%PATH%"
 
@@ -105,7 +100,7 @@ pipeline {
                     echo - %IMAGE_NAME%:%BUILD_NUMBER%
                     echo - %IMAGE_NAME%:%SHORT_SHA%
                     echo - %IMAGE_NAME%:%TAG_LATEST%
-                """
+                '''
             }
         }
 
@@ -158,7 +153,7 @@ pipeline {
 
         stage('Deploy') {
             steps {
-                bat """
+                bat '''
                     @echo off
                     set "PATH=%DOCKER_BIN%;%PATH%"
                     set "COMPOSE_EXE=%DOCKER_BIN%\\docker-compose.exe"
@@ -196,7 +191,7 @@ pipeline {
                     if %ERRORLEVEL% NEQ 0 exit /b 1
 
                     echo Deploy berhasil.
-                """
+                '''
             }
         }
 
@@ -235,12 +230,12 @@ pipeline {
             script {
                 if (currentBuild.result != 'ABORTED') {
                     node {
-                        bat """
+                        bat '''
                             @echo off
                             set "PATH=%DOCKER_BIN%;%PATH%"
                             "%DOCKER_BIN%\\docker.exe" rmi pendekin:tester-%BUILD_NUMBER% >nul 2>nul
                             exit /b 0
-                        """
+                        '''
                         cleanWs()
                     }
                 }
