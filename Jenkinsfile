@@ -65,6 +65,8 @@ pipeline {
 
                     echo User Jenkins : %USERNAME%
                     echo Docker Dir   : %DOCKER_DIR%
+                    dir /a "%DOCKER_DIR%"
+                    where /r "%DOCKER_DIR%" docker.exe
 
                     if not exist "%DOCKER_DIR%\\docker.exe" (
                         echo docker.exe tidak ditemukan di %DOCKER_DIR%
