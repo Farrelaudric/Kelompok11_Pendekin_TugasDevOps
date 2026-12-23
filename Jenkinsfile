@@ -40,33 +40,17 @@ pipeline {
 
         stage('Test') {
             steps {
-                bat """
+                bat '''
                     @echo off
-                    set "DOCKER_DIR=%DOCKER_BIN%"
-
+                    set "DOCKER_DIR=C:\\DockerBin"
                     if not exist "%DOCKER_DIR%\\docker.exe" (
-                        if exist "C:\\Users\\farrelaudric\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe" (
-                            set "DOCKER_DIR=C:\\Users\\farrelaudric\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin"
-                        ) else if exist "C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.exe" (
-                            set "DOCKER_DIR=C:\\Program Files\\Docker\\Docker\\resources\\bin"
-                        )
+                        set "DOCKER_DIR=C:\\Program Files\\Docker\\Docker\\resources\\bin"
                     )
-
-                    if not exist "%DOCKER_DIR%\\docker.exe" (
-                        for /f "delims=" %%i in ('where docker.exe 2^>nul') do (
-                            set "DOCKER_DIR=%%~dpi"
-                            goto :found_docker
-                        )
-                    )
-
-                    :found_docker
-                    if "%DOCKER_DIR:~-1%"=="\\" set "DOCKER_DIR=%DOCKER_DIR:~0,-1%"
                     set "PATH=%DOCKER_DIR%;%PATH%"
 
                     echo User Jenkins : %USERNAME%
                     echo Docker Dir   : %DOCKER_DIR%
-                    dir /a "%DOCKER_DIR%"
-                    where /r "%DOCKER_DIR%" docker.exe
+                    dir /a "%DOCKER_DIR%\\docker.exe"
 
                     if not exist "%DOCKER_DIR%\\docker.exe" (
                         echo docker.exe tidak ditemukan di %DOCKER_DIR%
@@ -93,7 +77,7 @@ pipeline {
                     )
 
                     echo Test berhasil.
-                """
+                '''
             }
         }
 
