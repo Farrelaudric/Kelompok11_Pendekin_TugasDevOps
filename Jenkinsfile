@@ -42,17 +42,37 @@ pipeline {
             steps {
                 bat """
                     @echo off
-                    set "PATH=%DOCKER_BIN%;%PATH%"
+                    set "DOCKER_DIR=%DOCKER_BIN%"
 
-                    if not exist "%DOCKER_BIN%\\docker.exe" (
-                        echo docker.exe tidak ditemukan di %DOCKER_BIN%
+                    if not exist "%DOCKER_DIR%\\docker.exe" (
+                        if exist "C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.exe" (
+                            set "DOCKER_DIR=C:\\Program Files\\Docker\\Docker\\resources\\bin"
+                        )
+                    )
+
+                    if not exist "%DOCKER_DIR%\\docker.exe" (
+                        for /f "delims=" %%i in ('where docker.exe 2^>nul') do (
+                            set "DOCKER_DIR=%%~dpi"
+                            goto :found_docker
+                        )
+                    )
+
+                    :found_docker
+                    if "%DOCKER_DIR:~-1%"=="\\" set "DOCKER_DIR=%DOCKER_DIR:~0,-1%"
+                    set "PATH=%DOCKER_DIR%;%PATH%"
+
+                    echo User Jenkins : %USERNAME%
+                    echo Docker Dir   : %DOCKER_DIR%
+
+                    if not exist "%DOCKER_DIR%\\docker.exe" (
+                        echo docker.exe tidak ditemukan di %DOCKER_DIR%
                         exit /b 1
                     )
 
                     echo ========================================
                     echo TEST
                     echo ========================================
-                    "%DOCKER_BIN%\\docker.exe" build --target tester ^
+                    "%DOCKER_DIR%\\docker.exe" build --target tester ^
                         -t pendekin:tester-%BUILD_NUMBER% .
 
                     if %ERRORLEVEL% NEQ 0 (
@@ -60,7 +80,7 @@ pipeline {
                         exit /b 1
                     )
 
-                    "%DOCKER_BIN%\\docker.exe" run --rm pendekin:tester-%BUILD_NUMBER% ^
+                    "%DOCKER_DIR%\\docker.exe" run --rm pendekin:tester-%BUILD_NUMBER% ^
                         php artisan test
 
                     if %ERRORLEVEL% NEQ 0 (
