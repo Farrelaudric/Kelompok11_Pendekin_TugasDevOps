@@ -1,82 +1,69 @@
 
-# ==================================================
-# STAGE 1: BASE PHP 8.4
-# ==================================================
+# ==========================================
+# STAGE 1: BASE PHP
+# ==========================================
 FROM php:8.4-cli AS base
 
-# Install PHP Extension Installer
-COPY --from=mlocati/php-extension-installer:latest \
-    /usr/bin/install-php-extensions \
-    /usr/local/bin/
+COPY --from=mlocati/php-extension-installer:latest /usr/bin/install-php-extensions /usr/local/bin/
 
-# Install system dependencies and PHP extensions
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git \
     unzip \
-    curl \
     libzip-dev \
     default-mysql-client \
-    && install-php-extensions \
-        pdo_mysql \
-        zip \
-        mbstring \
-        redis \
-        bcmath \
-        pcntl \
-        opcache \
-    && rm -rf /var/lib/apt/lists/*
+    sqlite3 \
+    libsqlite3-dev \
+    && rm -rf /var/lib/apt/lists/* \
+    && install-php-extensions pdo_mysql pdo_sqlite zip mbstring redis bcmath pcntl opcache
 
-# Install Composer
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
-# Working directory
 WORKDIR /var/www/html
 
 
-# ==================================================
-# STAGE 2: TESTING
-# ==================================================
+# ==========================================
+# STAGE 2: TESTER
+# ==========================================
 FROM base AS tester
 
-# Copy Composer files
 COPY composer.json composer.lock ./
 
-# Install dependencies
 RUN composer install \
     --no-interaction \
     --prefer-dist \
     --no-scripts
 
-# Copy application source code
 COPY . .
 
-# Clear Laravel cached package files
-RUN rm -f \
-    bootstrap/cache/packages.php \
-    bootstrap/cache/services.php
+RUN rm -f bootstrap/cache/packages.php bootstrap/cache/services.php \
+    && php artisan package:discover --ansi
 
-# Discover Laravel packages
-RUN php artisan package:discover --ansi
+# Membuat konfigurasi khusus untuk testing
+RUN cp .env.example .env || true \
+    && touch database/testing.sqlite
 
-# Generate temporary environment for testing
-RUN cp -n .env.example .env || true
+# Menggunakan SQLite untuk pengujian
+ENV APP_ENV=testing
+ENV DB_CONNECTION=sqlite
+ENV DB_DATABASE=/var/www/html/database/testing.sqlite
+ENV CACHE_STORE=array
+ENV SESSION_DRIVER=array
+ENV QUEUE_CONNECTION=sync
+ENV MAIL_MAILER=array
 
-# Generate Laravel application key for testing
 RUN php artisan key:generate --force
 
-# Run automated tests
+# Menjalankan pengujian Laravel
 RUN php artisan test
 
 
-# ==================================================
+# ==========================================
 # STAGE 3: PRODUCTION RUNTIME
-# ==================================================
+# ==========================================
 FROM base AS runtime
 
-# Copy Composer files
 COPY composer.json composer.lock ./
 
-# Install production dependencies only
 RUN composer install \
     --no-dev \
     --no-interaction \
@@ -84,33 +71,20 @@ RUN composer install \
     --optimize-autoloader \
     --no-scripts
 
-# Copy application source code
 COPY . .
 
-# Clear cached Laravel package files
-RUN rm -f \
-    bootstrap/cache/packages.php \
-    bootstrap/cache/services.php
+RUN rm -f bootstrap/cache/packages.php bootstrap/cache/services.php \
+    && php artisan package:discover --ansi
 
-# Discover Laravel packages
-RUN php artisan package:discover --ansi
-
-# Create Laravel storage directories
 RUN mkdir -p \
     storage/framework/sessions \
     storage/framework/views \
     storage/framework/cache/data \
     storage/logs \
-    bootstrap/cache
-
-# Set permissions
-RUN chown -R www-data:www-data storage bootstrap/cache \
+    bootstrap/cache \
+    && chown -R www-data:www-data storage bootstrap/cache \
     && chmod -R 775 storage bootstrap/cache
 
-# Expose Laravel port
 EXPOSE 8000
 
-# ==================================================
-# APPLICATION STARTUP
-# ==================================================
-CMD ["sh", "-c", "php artisan config:clear && until php -r 'try { new PDO(\"mysql:host=\" . getenv(\"DB_HOST\") . \";port=\" . getenv(\"DB_PORT\") . \";dbname=\" . getenv(\"DB_DATABASE\"), getenv(\"DB_USERNAME\"), getenv(\"DB_PASSWORD\")); exit(0); } catch (Throwable $e) { exit(1); }'; do echo 'Waiting for MySQL...'; sleep 3; done && php artisan migrate --force && php artisan serve --host=0.0.0.0 --port=8000"]
+CMD ["sh", "-c", "php artisan config:clear && until php -r 'try { new PDO(\"mysql:host=\" . getenv(\"DB_HOST\") . \";port=\" . getenv(\"DB_PORT\") . \";dbname=\" . getenv(\"DB_DATABASE\"), getenv(\"DB_USERNAME\"), getenv(\"DB_PASSWORD\")); exit(0); } catch (Exception $e) { exit(1); }'; do sleep 2; done && php artisan migrate --force && php artisan serve --host=0.0.0.0 --port=8000"]
