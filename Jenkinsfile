@@ -207,32 +207,21 @@ pipeline {
             steps {
                 bat '''
                     @echo off
-                    set "PATH=%DOCKER_BIN%;C:\\Program Files\\Docker\\Docker\\resources\\bin;%PATH%"
+                    set "PATH=%DOCKER_BIN%;%PATH%"
+                    set "COMPOSE_EXE=%DOCKER_BIN%\\docker-compose.exe"
                     set "IMAGE_TAG=%BUILD_NUMBER%"
                     set "COMPOSE_DOCKER_CLI_BUILD=0"
-                    set "COMPOSE_CMD="
 
                     echo ========================================
                     echo DEPLOY DOCKER COMPOSE
                     echo ========================================
 
-                    "%DOCKER_BIN%\\docker.exe" compose version >nul 2>nul
-                    if not errorlevel 1 (
-                        set "COMPOSE_CMD=\"%DOCKER_BIN%\\docker.exe\" compose"
-                    ) else if exist "%DOCKER_BIN%\\docker-compose.exe" (
-                        set "COMPOSE_CMD=\"%DOCKER_BIN%\\docker-compose.exe\""
-                    ) else if exist "C:\\ProgramData\\Docker\\cli-plugins\\docker-compose.exe" (
-                        set "COMPOSE_CMD=C:\\ProgramData\\Docker\\cli-plugins\\docker-compose.exe"
-                    ) else if exist "%USERPROFILE%\\.docker\\cli-plugins\\docker-compose.exe" (
-                        set "COMPOSE_CMD=%USERPROFILE%\\.docker\\cli-plugins\\docker-compose.exe"
-                    )
-
-                    if "%COMPOSE_CMD%"=="" (
-                        echo Docker Compose tidak tersedia!
+                    if not exist "%COMPOSE_EXE%" (
+                        echo docker-compose.exe tidak ditemukan di %COMPOSE_EXE%!
                         exit /b 1
                     )
 
-                    %COMPOSE_CMD% version
+                    "%COMPOSE_EXE%" version
                     if errorlevel 1 (
                         echo Docker Compose tidak tersedia!
                         exit /b 1
@@ -240,7 +229,7 @@ pipeline {
 
                     echo Pull image terbaru...
 
-                    %COMPOSE_CMD% -f "%COMPOSE_FILE%" pull app
+                    "%COMPOSE_EXE%" -f "%COMPOSE_FILE%" pull app
 
                     if errorlevel 1 (
                         echo Pull image gagal!
@@ -249,7 +238,7 @@ pipeline {
 
                     echo Menjalankan container...
 
-                    %COMPOSE_CMD% -f "%COMPOSE_FILE%" up -d --no-build --remove-orphans
+                    "%COMPOSE_EXE%" -f "%COMPOSE_FILE%" up -d --no-build --remove-orphans
 
                     if errorlevel 1 (
                         echo Deploy container gagal!
