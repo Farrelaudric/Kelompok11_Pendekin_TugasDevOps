@@ -27,3 +27,5 @@
    ```bash
    git clone [https://github.com/Farrelaudric/Kelompok11_Pendekin_TugasDevOps.git](https://github.com/Farrelaudric/Kelompok11_Pendekin_TugasDevOps.git)
    cd Kelompok11_Pendekin_TugasDevOps
+
+<!-- Trigger CI/CD Jenkins -->
