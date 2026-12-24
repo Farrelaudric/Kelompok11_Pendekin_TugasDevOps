@@ -18,9 +18,9 @@ pipeline {
 
         COMPOSE_FILE             = 'compose.yaml'
 
-        // AKTIFKAN BUILDKIT
-        DOCKER_BUILDKIT          = '1'
-        COMPOSE_DOCKER_CLI_BUILD = '1'
+        // Nonaktifkan BuildKit agar tidak gagal karena buildx di service Jenkins
+        DOCKER_BUILDKIT          = '0'
+        COMPOSE_DOCKER_CLI_BUILD = '0'
     }
 
     stages {
@@ -60,6 +60,7 @@ pipeline {
                 bat '''
                     @echo off
                     set "PATH=%DOCKER_BIN%;%PATH%"
+                    set "DOCKER_BUILDKIT=0"
 
                     echo ========================================
                     echo TEST
@@ -101,6 +102,7 @@ pipeline {
                 bat '''
                     @echo off
                     set "PATH=%DOCKER_BIN%;%PATH%"
+                    set "DOCKER_BUILDKIT=0"
 
                     echo ========================================
                     echo BUILD IMAGE
@@ -160,7 +162,6 @@ pipeline {
                                 throw "Docker Hub token kosong!"
                             }
 
-                            # Konfigurasi Docker khusus Jenkins
                             $isolatedDockerConfig = Join-Path `
                                 $env:WORKSPACE ".docker-jenkins-$env:BUILD_NUMBER"
 
@@ -181,7 +182,6 @@ pipeline {
                                 Write-Output "Username: $loginUser"
                                 Write-Output "========================================"
 
-                                # Login Docker Hub
                                 $token | & $dockerExe login `
                                     --username $loginUser `
                                     --password-stdin
@@ -192,7 +192,6 @@ pipeline {
 
                                 Write-Output "Login Docker Hub berhasil."
 
-                                # Daftar tag image
                                 $tags = @(
                                     "$($env:IMAGE_NAME):$($env:BUILD_NUMBER)",
                                     "$($env:IMAGE_NAME):$($env:SHORT_SHA)",
@@ -200,7 +199,6 @@ pipeline {
                                 )
 
                                 foreach ($tag in $tags) {
-
                                     Write-Output "========================================"
                                     Write-Output "Push image: $tag"
                                     Write-Output "========================================"
@@ -213,11 +211,8 @@ pipeline {
                                 }
 
                                 Write-Output "Semua image berhasil di-push."
-
                             }
                             finally {
-
-                                # Membersihkan sesi Docker Jenkins
                                 & $dockerExe logout 2>$null | Out-Null
 
                                 if (Test-Path $isolatedDockerConfig) {
@@ -241,6 +236,7 @@ pipeline {
                     @echo off
                     set "PATH=%DOCKER_BIN%;%PATH%"
                     set "IMAGE_TAG=%BUILD_NUMBER%"
+                    set "COMPOSE_DOCKER_CLI_BUILD=0"
 
                     echo ========================================
                     echo DEPLOY DOCKER COMPOSE
@@ -308,7 +304,6 @@ pipeline {
                     Write-Output "SMOKE TEST"
                     Write-Output "========================================"
 
-                    # Test endpoint health
                     $healthResponse = Invoke-WebRequest `
                         -Uri "$($env:APP_URL)/health" `
                         -UseBasicParsing
@@ -321,7 +316,6 @@ pipeline {
                         throw "Health check gagal!"
                     }
 
-                    # Test redirect URL
                     $redirectCode = & curl.exe -s -o NUL -w "%{http_code}" `
                         --max-redirs 0 `
                         "$($env:APP_URL)/$($env:SAMPLE_CODE)"
@@ -354,7 +348,6 @@ pipeline {
         always {
             script {
                 if (currentBuild.result != 'ABORTED') {
-
                     bat '''
                         @echo off
                         set "PATH=%DOCKER_BIN%;%PATH%"
