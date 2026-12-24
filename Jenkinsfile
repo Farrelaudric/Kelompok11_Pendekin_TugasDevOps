@@ -12,7 +12,7 @@ pipeline {
         APP_URL                  = 'http://127.0.0.1:8000'
         SAMPLE_CODE              = 'ready245'
         REGISTRY_CREDENTIALS     = 'dockerhub-credentials'
-        DOCKER_BIN               = 'C:\\Users\\HP\\AppData\\Local\\Programs\\Docker\\Docker\\resources\\bin'
+        DOCKER_BIN               = 'C:\\Users\\farrelaudric\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin'
         COMPOSE_FILE             = 'compose.yaml'
         DOCKER_BUILDKIT          = '0'
         COMPOSE_DOCKER_CLI_BUILD = '0'
