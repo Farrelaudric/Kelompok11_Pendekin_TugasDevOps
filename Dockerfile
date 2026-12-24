@@ -83,6 +83,32 @@ RUN composer install \
 
 COPY . .
 
+RUN printf '%s\n' \
+    '#!/usr/bin/env sh' \
+    'set -e' \
+    'php artisan package:discover --ansi || true' \
+    'if [ -n "${DB_HOST:-}" ]; then' \
+    '  echo "Waiting for database at ${DB_HOST}:${DB_PORT:-3306}..."' \
+    '  TRIES=0' \
+    '  MAX_TRIES=30' \
+    '  until php -r '\''$host = getenv("DB_HOST"); $port = getenv("DB_PORT") ?: "3306"; $db = getenv("DB_DATABASE"); $user = getenv("DB_USERNAME"); $pass = getenv("DB_PASSWORD"); $dsn = "mysql:host={$host};port={$port};dbname={$db}"; new PDO($dsn, $user, $pass, [PDO::ATTR_TIMEOUT => 3]);'\'' >/dev/null 2>&1; do' \
+    '    TRIES=$((TRIES + 1))' \
+    '    if [ "$TRIES" -ge "$MAX_TRIES" ]; then' \
+    '      echo "Database connection timeout after ${MAX_TRIES} attempts."' \
+    '      exit 1' \
+    '    fi' \
+    '    sleep 2' \
+    '  done' \
+    'fi' \
+    'if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then' \
+    '  php artisan migrate --force' \
+    'fi' \
+    'php artisan config:cache || true' \
+    'php artisan route:cache || true' \
+    'php artisan view:cache || true' \
+    'exec php artisan serve --host=0.0.0.0 --port=8000' \
+    > /usr/local/bin/docker-entrypoint.sh
+
 RUN mkdir -p \
     storage/framework/sessions \
     storage/framework/views \
@@ -90,47 +116,9 @@ RUN mkdir -p \
     storage/logs \
     bootstrap/cache \
     && rm -f bootstrap/cache/packages.php bootstrap/cache/services.php \
-    && chown -R www-data:www-data /var/www/html \
+    && chown -R www-data:www-data /var/www/html /usr/local/bin/docker-entrypoint.sh \
+    && chmod +x /usr/local/bin/docker-entrypoint.sh \
     && chmod -R 775 storage bootstrap/cache
-
-COPY --chmod=755 <<'EOF' /usr/local/bin/docker-entrypoint.sh
-#!/usr/bin/env sh
-set -e
-
-php artisan package:discover --ansi || true
-
-if [ -n "${DB_HOST:-}" ]; then
-  echo "Waiting for database at ${DB_HOST}:${DB_PORT:-3306}..."
-  TRIES=0
-  MAX_TRIES=30
-  until php -r '
-    $host = getenv("DB_HOST");
-    $port = getenv("DB_PORT") ?: "3306";
-    $db   = getenv("DB_DATABASE");
-    $user = getenv("DB_USERNAME");
-    $pass = getenv("DB_PASSWORD");
-    $dsn  = "mysql:host={$host};port={$port};dbname={$db}";
-    new PDO($dsn, $user, $pass, [PDO::ATTR_TIMEOUT => 3]);
-  ' >/dev/null 2>&1; do
-    TRIES=$((TRIES + 1))
-    if [ "$TRIES" -ge "$MAX_TRIES" ]; then
-      echo "Database connection timeout after ${MAX_TRIES} attempts."
-      exit 1
-    fi
-    sleep 2
-  done
-fi
-
-if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then
-  php artisan migrate --force
-fi
-
-php artisan config:cache || true
-php artisan route:cache || true
-php artisan view:cache || true
-
-exec php artisan serve --host=0.0.0.0 --port=8000
-EOF
 
 USER www-data
 
