@@ -117,7 +117,6 @@ pipeline {
                             $ErrorActionPreference = 'Stop'
                             $dockerExe = Join-Path $env:DOCKER_BIN 'docker.exe'
 
-                            # Pastikan username Docker Hub sesuai (bukan username akun Jenkins)
                             $loginUser = if ([string]::IsNullOrWhiteSpace($env:DOCKER_USER)) {
                                 $env:DOCKERHUB_USERNAME
                             } else {
@@ -125,6 +124,15 @@ pipeline {
                             }
 
                             $token = $env:DOCKER_PASS.Trim()
+
+                            # Isolasi DOCKER_CONFIG agar tidak bentrok dengan credential helper user Windows
+                            $isolatedDockerConfig = Join-Path $env:WORKSPACE ".docker-jenkins-$env:BUILD_NUMBER"
+                            New-Item -ItemType Directory -Force -Path $isolatedDockerConfig | Out-Null
+                            $env:DOCKER_CONFIG = $isolatedDockerConfig
+
+                            # Buat config.json bersih tanpa credsStore
+                            $configPath = Join-Path $isolatedDockerConfig 'config.json'
+                            '{}' | Set-Content -Path $configPath -Encoding ASCII
 
                             Write-Output "========================================"
                             Write-Output "LOGIN & PUSH KE DOCKER HUB ($loginUser)"
@@ -151,7 +159,10 @@ pipeline {
                                 }
                             }
                             finally {
-                                & $dockerExe logout | Out-Null
+                                & $dockerExe logout 2>$null | Out-Null
+                                if (Test-Path $isolatedDockerConfig) {
+                                    Remove-Item -Recurse -Force $isolatedDockerConfig -ErrorAction SilentlyContinue
+                                }
                             }
 
                             Write-Output "Docker Hub push berhasil."
@@ -239,15 +250,13 @@ pipeline {
         always {
             script {
                 if (currentBuild.result != 'ABORTED') {
-                    node {
-                        bat '''
-                            @echo off
-                            set "PATH=%DOCKER_BIN%;%PATH%"
-                            "%DOCKER_BIN%\\docker.exe" rmi pendekin:tester-%BUILD_NUMBER% >nul 2>nul
-                            exit /b 0
-                        '''
-                        cleanWs()
-                    }
+                    bat '''
+                        @echo off
+                        set "PATH=%DOCKER_BIN%;%PATH%"
+                        "%DOCKER_BIN%\\docker.exe" rmi pendekin:tester-%BUILD_NUMBER% >nul 2>nul
+                        exit /b 0
+                    '''
+                    cleanWs()
                 }
             }
         }
