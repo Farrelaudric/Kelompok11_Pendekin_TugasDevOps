@@ -13,6 +13,7 @@ pipeline {
         APP_URL                  = 'http://127.0.0.1:8000'
         SAMPLE_CODE              = 'umkm01'
         REGISTRY_CREDENTIALS     = 'dockerhub-credentials'
+        DEPLOY_ENV_CREDENTIALS   = 'pendekin-env-file'
 
         DOCKER_BIN               = 'C:/Users/farrelaudric/AppData/Local/Programs/DockerDesktop/resources/bin'
 
@@ -205,68 +206,88 @@ pipeline {
         // =========================================
         stage('Deploy') {
             steps {
-                bat '''
-                    @echo off
-                    set "PATH=%DOCKER_BIN%;%PATH%"
-                    set "COMPOSE_EXE=%DOCKER_BIN%\\docker-compose.exe"
-                    set "IMAGE_TAG=%BUILD_NUMBER%"
-                    set "COMPOSE_DOCKER_CLI_BUILD=0"
+                script {
+                    withCredentials([
+                        file(
+                            credentialsId: env.DEPLOY_ENV_CREDENTIALS,
+                            variable: 'ENV_FILE'
+                        )
+                    ]) {
+                        bat '''
+                            @echo off
+                            set "PATH=%DOCKER_BIN%;%PATH%"
+                            set "COMPOSE_EXE=%DOCKER_BIN%\\docker-compose.exe"
+                            set "IMAGE_TAG=%BUILD_NUMBER%"
+                            set "COMPOSE_DOCKER_CLI_BUILD=0"
 
-                    echo ========================================
-                    echo DEPLOY DOCKER COMPOSE
-                    echo ========================================
+                            echo ========================================
+                            echo DEPLOY DOCKER COMPOSE
+                            echo ========================================
 
-                    if not exist "%COMPOSE_EXE%" (
-                        echo docker-compose.exe tidak ditemukan di %COMPOSE_EXE%!
-                        exit /b 1
-                    )
+                            if not exist "%COMPOSE_EXE%" (
+                                echo docker-compose.exe tidak ditemukan di %COMPOSE_EXE%!
+                                exit /b 1
+                            )
 
-                    "%COMPOSE_EXE%" version
-                    if errorlevel 1 (
-                        echo Docker Compose tidak tersedia!
-                        exit /b 1
-                    )
+                            "%COMPOSE_EXE%" version
+                            if errorlevel 1 (
+                                echo Docker Compose tidak tersedia!
+                                exit /b 1
+                            )
 
-                    echo Pull image terbaru...
+                            if not exist "%ENV_FILE%" (
+                                echo File secret .env tidak ditemukan!
+                                exit /b 1
+                            )
 
-                    "%COMPOSE_EXE%" -f "%COMPOSE_FILE%" pull app
+                            copy /Y "%ENV_FILE%" "%WORKSPACE%\\.env" >nul
 
-                    if errorlevel 1 (
-                        echo Pull image gagal!
-                        exit /b 1
-                    )
+                            echo Pull image terbaru...
 
-                    echo Menjalankan container...
+                            "%COMPOSE_EXE%" --env-file "%WORKSPACE%\\.env" -f "%COMPOSE_FILE%" pull app
 
-                    "%COMPOSE_EXE%" -f "%COMPOSE_FILE%" up -d --no-build --remove-orphans
+                            if errorlevel 1 (
+                                echo Pull image gagal!
+                                del /F /Q "%WORKSPACE%\\.env" 2>nul
+                                exit /b 1
+                            )
 
-                    if errorlevel 1 (
-                        echo Deploy container gagal!
-                        exit /b 1
-                    )
+                            echo Menjalankan container...
 
-                    echo Menunggu container siap...
+                            "%COMPOSE_EXE%" --env-file "%WORKSPACE%\\.env" -f "%COMPOSE_FILE%" up -d --no-build --remove-orphans
 
-                    powershell -NoProfile -Command "Start-Sleep -Seconds 8"
+                            if errorlevel 1 (
+                                echo Deploy container gagal!
+                                del /F /Q "%WORKSPACE%\\.env" 2>nul
+                                exit /b 1
+                            )
 
-                    echo Membersihkan cache Laravel...
+                            del /F /Q "%WORKSPACE%\\.env" 2>nul
 
-                    "%DOCKER_BIN%\\docker.exe" exec pendekin-app php artisan optimize:clear
+                            echo Menunggu container siap...
 
-                    if errorlevel 1 (
-                        echo Optimize clear gagal!
-                        exit /b 1
-                    )
+                            powershell -NoProfile -Command "Start-Sleep -Seconds 8"
 
-                    "%DOCKER_BIN%\\docker.exe" exec pendekin-app php artisan cache:clear
+                            echo Membersihkan cache Laravel...
 
-                    if errorlevel 1 (
-                        echo Cache clear gagal!
-                        exit /b 1
-                    )
+                            "%DOCKER_BIN%\\docker.exe" exec pendekin-app php artisan optimize:clear
 
-                    echo Deploy berhasil.
-                '''
+                            if errorlevel 1 (
+                                echo Optimize clear gagal!
+                                exit /b 1
+                            )
+
+                            "%DOCKER_BIN%\\docker.exe" exec pendekin-app php artisan cache:clear
+
+                            if errorlevel 1 (
+                                echo Cache clear gagal!
+                                exit /b 1
+                            )
+
+                            echo Deploy berhasil.
+                        '''
+                    }
+                }
             }
         }
 
