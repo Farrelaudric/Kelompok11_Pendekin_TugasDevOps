@@ -8,6 +8,7 @@ pipeline {
 
     environment {
         IMAGE_NAME               = 'farrelaudric/pendekin-app'
+        DOCKERHUB_USERNAME       = 'farrelaudric'
         TAG_LATEST               = 'latest'
         APP_URL                  = 'http://127.0.0.1:8000'
         SAMPLE_CODE              = 'umkm01'
@@ -116,11 +117,20 @@ pipeline {
                             $ErrorActionPreference = 'Stop'
                             $dockerExe = Join-Path $env:DOCKER_BIN 'docker.exe'
 
+                            # Pastikan username Docker Hub sesuai (bukan username akun Jenkins)
+                            $loginUser = if ([string]::IsNullOrWhiteSpace($env:DOCKER_USER)) {
+                                $env:DOCKERHUB_USERNAME
+                            } else {
+                                $env:DOCKER_USER.Trim()
+                            }
+
+                            $token = $env:DOCKER_PASS.Trim()
+
                             Write-Output "========================================"
-                            Write-Output "LOGIN & PUSH KE DOCKER HUB"
+                            Write-Output "LOGIN & PUSH KE DOCKER HUB ($loginUser)"
                             Write-Output "========================================"
 
-                            $env:DOCKER_PASS | & $dockerExe login -u $env:DOCKER_USER --password-stdin
+                            $token | & $dockerExe login -u $loginUser --password-stdin
                             if ($LASTEXITCODE -ne 0) {
                                 throw "Docker login gagal."
                             }
