@@ -1,4 +1,3 @@
-
 pipeline {
     agent any
 
@@ -15,12 +14,13 @@ pipeline {
         SAMPLE_CODE              = 'umkm01'
         REGISTRY_CREDENTIALS     = 'dockerhub-credentials'
 
-        // Gunakan forward slash agar aman pada Windows
         DOCKER_BIN               = 'C:/Users/farrelaudric/AppData/Local/Programs/DockerDesktop/resources/bin'
 
         COMPOSE_FILE             = 'compose.yaml'
-        DOCKER_BUILDKIT          = '0'
-        COMPOSE_DOCKER_CLI_BUILD = '0'
+
+        // AKTIFKAN BUILDKIT
+        DOCKER_BUILDKIT          = '1'
+        COMPOSE_DOCKER_CLI_BUILD = '1'
     }
 
     stages {
@@ -47,6 +47,7 @@ pipeline {
                     echo Build Number : %BUILD_NUMBER%
                     echo Short SHA    : %SHORT_SHA%
                     echo Image        : %IMAGE_NAME%
+                    echo BuildKit     : %DOCKER_BUILDKIT%
                 '''
             }
         }
@@ -69,12 +70,16 @@ pipeline {
                         exit /b 1
                     )
 
+                    echo Build tester image...
+
                     "%DOCKER_BIN%\\docker.exe" build --target tester -t pendekin:tester-%BUILD_NUMBER% .
 
                     if errorlevel 1 (
                         echo Build tester gagal!
                         exit /b 1
                     )
+
+                    echo Menjalankan Laravel test...
 
                     "%DOCKER_BIN%\\docker.exe" run --rm pendekin:tester-%BUILD_NUMBER% php artisan test
 
@@ -100,6 +105,7 @@ pipeline {
                     echo ========================================
                     echo BUILD IMAGE
                     echo ========================================
+                    echo BuildKit: %DOCKER_BUILDKIT%
 
                     "%DOCKER_BIN%\\docker.exe" build --target runtime ^
                         -t %IMAGE_NAME%:%BUILD_NUMBER% ^
@@ -111,7 +117,9 @@ pipeline {
                         exit /b 1
                     )
 
-                    echo Build image berhasil:
+                    echo ========================================
+                    echo BUILD IMAGE BERHASIL
+                    echo ========================================
                     echo %IMAGE_NAME%:%BUILD_NUMBER%
                     echo %IMAGE_NAME%:%SHORT_SHA%
                     echo %IMAGE_NAME%:%TAG_LATEST%
@@ -152,7 +160,7 @@ pipeline {
                                 throw "Docker Hub token kosong!"
                             }
 
-                            # Membuat konfigurasi Docker khusus Jenkins
+                            # Konfigurasi Docker khusus Jenkins
                             $isolatedDockerConfig = Join-Path `
                                 $env:WORKSPACE ".docker-jenkins-$env:BUILD_NUMBER"
 
@@ -173,7 +181,7 @@ pipeline {
                                 Write-Output "Username: $loginUser"
                                 Write-Output "========================================"
 
-                                # Login menggunakan Jenkins Credentials
+                                # Login Docker Hub
                                 $token | & $dockerExe login `
                                     --username $loginUser `
                                     --password-stdin
@@ -184,7 +192,7 @@ pipeline {
 
                                 Write-Output "Login Docker Hub berhasil."
 
-                                # Daftar image yang akan di-push
+                                # Daftar tag image
                                 $tags = @(
                                     "$($env:IMAGE_NAME):$($env:BUILD_NUMBER)",
                                     "$($env:IMAGE_NAME):$($env:SHORT_SHA)",
@@ -192,6 +200,7 @@ pipeline {
                                 )
 
                                 foreach ($tag in $tags) {
+
                                     Write-Output "========================================"
                                     Write-Output "Push image: $tag"
                                     Write-Output "========================================"
@@ -207,6 +216,7 @@ pipeline {
 
                             }
                             finally {
+
                                 # Membersihkan sesi Docker Jenkins
                                 & $dockerExe logout 2>$null | Out-Null
 
@@ -262,6 +272,7 @@ pipeline {
                     )
 
                     echo Menunggu container siap...
+
                     powershell -NoProfile -Command "Start-Sleep -Seconds 8"
 
                     echo Membersihkan cache Laravel...
