@@ -10,7 +10,7 @@ pipeline {
         IMAGE_NAME               = 'farrelaudric/pendekin-app'
         TAG_LATEST               = 'latest'
         APP_URL                  = 'http://127.0.0.1:8000'
-        SAMPLE_CODE              = 'ready245'
+        SAMPLE_CODE              = 'umkm01'
         REGISTRY_CREDENTIALS     = 'dockerhub-credentials'
         DOCKER_BIN               = 'C:\\Users\\farrelaudric\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin'
         COMPOSE_FILE             = 'compose.yaml'
