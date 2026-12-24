@@ -37,12 +37,10 @@ COPY . .
 RUN rm -f bootstrap/cache/packages.php bootstrap/cache/services.php \
     && php artisan package:discover --ansi
 
-# Membuat konfigurasi khusus untuk testing (tanpa menjalankan test saat build)
 RUN cp -n .env.example .env || true \
     && mkdir -p database \
     && touch database/testing.sqlite
 
-# Default env untuk pengujian saat docker run
 ENV APP_ENV=testing
 ENV DB_CONNECTION=sqlite
 ENV DB_DATABASE=/var/www/html/database/testing.sqlite
