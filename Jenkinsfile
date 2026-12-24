@@ -142,85 +142,58 @@ pipeline {
                             passwordVariable: 'DOCKER_PASS'
                         )
                     ]) {
-                        powershell '''
-                            $ErrorActionPreference = 'Stop'
+                        bat '''
+                            @echo off
+                            set "PATH=%DOCKER_BIN%;%PATH%"
+                            set "DOCKER_CONFIG=%WORKSPACE%\\.docker-jenkins-%BUILD_NUMBER%"
 
-                            $dockerExe = Join-Path $env:DOCKER_BIN 'docker.exe'
+                            if not exist "%DOCKER_CONFIG%" mkdir "%DOCKER_CONFIG%"
+                            echo {}>"%DOCKER_CONFIG%\\config.json"
 
-                            if (-not (Test-Path $dockerExe)) {
-                                throw "Docker.exe tidak ditemukan!"
-                            }
+                            if "%DOCKER_USER%"=="" (
+                                echo Username Docker Hub kosong!
+                                rmdir /s /q "%DOCKER_CONFIG%" 2>nul
+                                exit /b 1
+                            )
 
-                            $loginUser = $env:DOCKER_USER.Trim()
-                            $token = $env:DOCKER_PASS.Trim()
+                            if "%DOCKER_PASS%"=="" (
+                                echo Docker Hub token kosong!
+                                rmdir /s /q "%DOCKER_CONFIG%" 2>nul
+                                exit /b 1
+                            )
 
-                            if ([string]::IsNullOrWhiteSpace($loginUser)) {
-                                throw "Username Docker Hub kosong!"
-                            }
+                            echo ========================================
+                            echo LOGIN DOCKER HUB
+                            echo Username: %DOCKER_USER%
+                            echo ========================================
 
-                            if ([string]::IsNullOrWhiteSpace($token)) {
-                                throw "Docker Hub token kosong!"
-                            }
+                            echo %DOCKER_PASS%| "%DOCKER_BIN%\\docker.exe" login -u "%DOCKER_USER%" --password-stdin
 
-                            $isolatedDockerConfig = Join-Path `
-                                $env:WORKSPACE ".docker-jenkins-$env:BUILD_NUMBER"
+                            if errorlevel 1 (
+                                echo Docker login gagal. Periksa Jenkins Credentials.
+                                "%DOCKER_BIN%\\docker.exe" logout >nul 2>nul
+                                rmdir /s /q "%DOCKER_CONFIG%" 2>nul
+                                exit /b 1
+                            )
 
-                            New-Item -ItemType Directory -Force `
-                                -Path $isolatedDockerConfig | Out-Null
+                            echo Login Docker Hub berhasil.
 
-                            $env:DOCKER_CONFIG = $isolatedDockerConfig
-
-                            $configPath = Join-Path `
-                                $isolatedDockerConfig 'config.json'
-
-                            try {
-                                '{}' | Set-Content `
-                                    -Path $configPath -Encoding ASCII
-
-                                Write-Output "========================================"
-                                Write-Output "LOGIN DOCKER HUB"
-                                Write-Output "Username: $loginUser"
-                                Write-Output "========================================"
-
-                                $token | & $dockerExe login `
-                                    --username $loginUser `
-                                    --password-stdin
-
-                                if ($LASTEXITCODE -ne 0) {
-                                    throw "Docker login gagal. Periksa Jenkins Credentials."
-                                }
-
-                                Write-Output "Login Docker Hub berhasil."
-
-                                $tags = @(
-                                    "$($env:IMAGE_NAME):$($env:BUILD_NUMBER)",
-                                    "$($env:IMAGE_NAME):$($env:SHORT_SHA)",
-                                    "$($env:IMAGE_NAME):$($env:TAG_LATEST)"
+                            for %%T in (%BUILD_NUMBER% %SHORT_SHA% %TAG_LATEST%) do (
+                                echo ========================================
+                                echo Push image: %IMAGE_NAME%:%%T
+                                echo ========================================
+                                "%DOCKER_BIN%\\docker.exe" push %IMAGE_NAME%:%%T
+                                if errorlevel 1 (
+                                    echo Push image gagal: %IMAGE_NAME%:%%T
+                                    "%DOCKER_BIN%\\docker.exe" logout >nul 2>nul
+                                    rmdir /s /q "%DOCKER_CONFIG%" 2>nul
+                                    exit /b 1
                                 )
+                            )
 
-                                foreach ($tag in $tags) {
-                                    Write-Output "========================================"
-                                    Write-Output "Push image: $tag"
-                                    Write-Output "========================================"
-
-                                    & $dockerExe push $tag
-
-                                    if ($LASTEXITCODE -ne 0) {
-                                        throw "Push image gagal: $tag"
-                                    }
-                                }
-
-                                Write-Output "Semua image berhasil di-push."
-                            }
-                            finally {
-                                & $dockerExe logout 2>$null | Out-Null
-
-                                if (Test-Path $isolatedDockerConfig) {
-                                    Remove-Item -Recurse -Force `
-                                        $isolatedDockerConfig `
-                                        -ErrorAction SilentlyContinue
-                                }
-                            }
+                            "%DOCKER_BIN%\\docker.exe" logout >nul 2>nul
+                            rmdir /s /q "%DOCKER_CONFIG%" 2>nul
+                            echo Semua image berhasil di-push.
                         '''
                     }
                 }
