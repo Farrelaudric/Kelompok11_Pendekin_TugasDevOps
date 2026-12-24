@@ -1,4 +1,3 @@
-
 # ==========================================
 # STAGE 1: BASE PHP
 # ==========================================
@@ -38,11 +37,12 @@ COPY . .
 RUN rm -f bootstrap/cache/packages.php bootstrap/cache/services.php \
     && php artisan package:discover --ansi
 
-# Membuat konfigurasi khusus untuk testing
-RUN cp .env.example .env || true \
+# Membuat konfigurasi khusus untuk testing (tanpa menjalankan test saat build)
+RUN cp -n .env.example .env || true \
+    && mkdir -p database \
     && touch database/testing.sqlite
 
-# Menggunakan SQLite untuk pengujian
+# Default env untuk pengujian saat docker run
 ENV APP_ENV=testing
 ENV DB_CONNECTION=sqlite
 ENV DB_DATABASE=/var/www/html/database/testing.sqlite
@@ -53,8 +53,7 @@ ENV MAIL_MAILER=array
 
 RUN php artisan key:generate --force
 
-# Menjalankan pengujian Laravel
-RUN php artisan test
+CMD ["php", "artisan", "test"]
 
 
 # ==========================================
