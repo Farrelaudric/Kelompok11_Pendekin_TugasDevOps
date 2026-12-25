@@ -240,7 +240,15 @@ pipeline {
                                 exit /b 1
                             )
 
+                            cd /d "%WORKSPACE%"
                             copy /Y "%ENV_FILE%" "%WORKSPACE%\\.env" >nul
+
+                            if not exist "%WORKSPACE%\\.env" (
+                                echo .env TIDAK ADA di workspace!
+                                exit /b 1
+                            )
+
+                            findstr /B /C:"APP_KEY=" /C:"DB_PASSWORD=" /C:"MYSQL_ROOT_PASSWORD=" "%WORKSPACE%\\.env" >nul && echo Key ditemukan di .env || echo Key TIDAK ditemukan di .env!
 
                             echo Pull image terbaru...
 
