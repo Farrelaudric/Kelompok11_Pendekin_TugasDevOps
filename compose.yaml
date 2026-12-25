@@ -1,12 +1,4 @@
-<<<<<<< HEAD
-services:
-
-  # ==========================================
-  # APPLICATION SERVICE
-  # ==========================================
-=======
 ﻿services:
->>>>>>> 36095cc (Clean compose volumes and automate migrate/seed in Jenkins)
   app:
     image: farrelaudric/pendekin-app:${IMAGE_TAG:-latest}
     container_name: pendekin-app
@@ -18,11 +10,6 @@ services:
       APP_DEBUG: ${APP_DEBUG:-false}
       APP_KEY: ${APP_KEY:?APP_KEY belum diatur}
       APP_URL: ${APP_URL:-http://127.0.0.1:8000}
-<<<<<<< HEAD
-
-      # DATABASE CONFIGURATION
-=======
->>>>>>> 36095cc (Clean compose volumes and automate migrate/seed in Jenkins)
       DB_CONNECTION: mysql
       DB_HOST: db
       DB_PORT: 3306
@@ -37,10 +24,6 @@ services:
       REDIS_CACHE_DB: 1
     ports:
       - "127.0.0.1:8000:8000"
-<<<<<<< HEAD
-
-=======
->>>>>>> 36095cc (Clean compose volumes and automate migrate/seed in Jenkins)
     depends_on:
       db:
         condition: service_healthy
