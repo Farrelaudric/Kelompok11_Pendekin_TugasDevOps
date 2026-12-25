@@ -261,6 +261,12 @@ pipeline {
                                 exit /b 1
                             )
 
+                            echo Membersihkan container lama yang bentrok (jika ada)...
+
+                            for %%C in (pendekin-app pendekin-db pendekin-redis) do (
+                                "%DOCKER_BIN%\\docker.exe" rm -f %%C >nul 2>nul
+                            )
+
                             echo Menjalankan container...
 
                             "%COMPOSE_EXE%" --env-file "%WORKSPACE%\\.env" -p "%COMPOSE_PROJECT_NAME%" -f "%COMPOSE_FILE%" up -d --no-build --remove-orphans
