@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\ShortLinkController;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [ShortLinkController::class, 'index'])
@@ -18,9 +19,21 @@ Route::delete('/short-links/{id}', [ShortLinkController::class, 'destroy'])
     ->name('short-links.destroy');
 
 Route::get('/health', function () {
-    return response()->json([
-        'status' => 'ok'
-    ], 200);
+    try {
+        DB::select('SELECT 1');
+
+        return response()->json([
+            'status' => 'ok',
+            'database' => 'connected',
+        ], 200);
+    } catch (\Throwable $e) {
+        report($e);
+
+        return response()->json([
+            'status' => 'error',
+            'database' => 'disconnected',
+        ], 503);
+    }
 });
 
 Route::get('/{code}', [ShortLinkController::class, 'redirect'])
