@@ -18,6 +18,7 @@ pipeline {
         DOCKER_BIN               = 'C:/Users/farrelaudric/AppData/Local/Programs/DockerDesktop/resources/bin'
 
         COMPOSE_FILE             = 'compose.yaml'
+        COMPOSE_PROJECT_NAME     = 'pendekin'
 
         // Nonaktifkan BuildKit agar tidak gagal karena buildx di service Jenkins
         DOCKER_BUILDKIT          = '0'
@@ -252,7 +253,7 @@ pipeline {
 
                             echo Pull image terbaru...
 
-                            "%COMPOSE_EXE%" --env-file "%WORKSPACE%\\.env" -f "%COMPOSE_FILE%" pull app
+                            "%COMPOSE_EXE%" --env-file "%WORKSPACE%\\.env" -p "%COMPOSE_PROJECT_NAME%" -f "%COMPOSE_FILE%" pull app
 
                             if errorlevel 1 (
                                 echo Pull image gagal!
@@ -262,7 +263,7 @@ pipeline {
 
                             echo Menjalankan container...
 
-                            "%COMPOSE_EXE%" --env-file "%WORKSPACE%\\.env" -f "%COMPOSE_FILE%" up -d --no-build --remove-orphans
+                            "%COMPOSE_EXE%" --env-file "%WORKSPACE%\\.env" -p "%COMPOSE_PROJECT_NAME%" -f "%COMPOSE_FILE%" up -d --no-build --remove-orphans
 
                             if errorlevel 1 (
                                 echo Deploy container gagal!
