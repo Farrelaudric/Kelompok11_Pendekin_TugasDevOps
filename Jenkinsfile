@@ -313,31 +313,70 @@ pipeline {
             steps {
                 powershell '''
                     $ErrorActionPreference = 'Stop'
+                    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
                     Write-Output "========================================"
                     Write-Output "SMOKE TEST"
                     Write-Output "========================================"
 
-                    $healthResponse = Invoke-WebRequest `
-                        -Uri "$($env:APP_URL)/health" `
-                        -UseBasicParsing
+                    $baseUrl     = $env:APP_URL.TrimEnd('/')
+                    $healthUrl   = "$baseUrl/health"
+                    $redirectUrl = "$baseUrl/$($env:SAMPLE_CODE)"
 
-                    $health = [int]$healthResponse.StatusCode
+                    $maxRetries  = 20
+                    $delaySec    = 3
 
-                    Write-Output "Status /health: $health"
+                    # 1. Cek /health dengan retry
+                    $healthOk = $false
+                    for ($i = 1; $i -le $maxRetries; $i++) {
+                        try {
+                            $healthResponse = Invoke-WebRequest `
+                                -Uri $healthUrl `
+                                -UseBasicParsing `
+                                -TimeoutSec 10
 
-                    if ($health -ne 200) {
-                        throw "Health check gagal!"
+                            $health = [int]$healthResponse.StatusCode
+                            Write-Output "Percobaan $i/$maxRetries - Status /health: $health"
+
+                            if ($health -eq 200) {
+                                $healthOk = $true
+                                break
+                            }
+                        } catch {
+                            Write-Output "Percobaan $i/$maxRetries - /health belum siap: $($_.Exception.Message)"
+                        }
+
+                        if ($i -lt $maxRetries) {
+                            Start-Sleep -Seconds $delaySec
+                        }
                     }
 
-                    $redirectCode = & curl.exe -s -o NUL -w "%{http_code}" `
-                        --max-redirs 0 `
-                        "$($env:APP_URL)/$($env:SAMPLE_CODE)"
+                    if (-not $healthOk) {
+                        throw "Health check gagal setelah $maxRetries percobaan!"
+                    }
 
-                    Write-Output "Status redirect: $redirectCode"
+                    # 2. Cek redirect dengan retry
+                    $redirectOk = $false
+                    for ($i = 1; $i -le $maxRetries; $i++) {
+                        $redirectCode = (& curl.exe -s -o NUL -w "%{http_code}" `
+                            --max-redirs 0 `
+                            --max-time 10 `
+                            $redirectUrl).Trim()
 
-                    if ($redirectCode -ne "302") {
-                        throw "Redirect gagal!"
+                        Write-Output "Percobaan $i/$maxRetries - Status redirect: $redirectCode"
+
+                        if ($redirectCode -eq "302") {
+                            $redirectOk = $true
+                            break
+                        }
+
+                        if ($i -lt $maxRetries) {
+                            Start-Sleep -Seconds $delaySec
+                        }
+                    }
+
+                    if (-not $redirectOk) {
+                        throw "Redirect gagal setelah $maxRetries percobaan!"
                     }
 
                     Write-Output "Smoke Test berhasil."
