@@ -225,6 +225,9 @@ pipeline {
                             echo DEPLOY DOCKER COMPOSE
                             echo ========================================
 
+                            REM Hentikan php.exe Laragon jika sedang menahan port 8000
+                            powershell -NoProfile -Command "Get-Process -Name 'php' -ErrorAction SilentlyContinue | Where-Object { $_.Path -like '*laragon*' } | Stop-Process -Force" 2>nul
+
                             if not exist "%COMPOSE_EXE%" (
                                 echo docker-compose.exe tidak ditemukan di %COMPOSE_EXE%!
                                 exit /b 1
@@ -279,23 +282,42 @@ pipeline {
 
                             del /F /Q "%WORKSPACE%\\.env" 2>nul
 
-                            echo Menunggu container siap...
+                            echo Menunggu MySQL siap menerima koneksi...
 
-                            powershell -NoProfile -Command "Start-Sleep -Seconds 8"
+                            powershell -NoProfile -Command "$ok=$false; for($i=1;$i -le 30;$i++){ docker exec pendekin-db mysqladmin ping -h 127.0.0.1 --silent 2>$null; if($LASTEXITCODE -eq 0){ $ok=$true; break }; Start-Sleep -Seconds 2 }; if(-not $ok){ exit 1 }"
+                            if errorlevel 1 (
+                                echo MySQL pendekin-db tidak siap!
+                                exit /b 1
+                            )
+
+                            echo Menunggu container app siap...
+                            powershell -NoProfile -Command "Start-Sleep -Seconds 5"
 
                             echo Membersihkan cache Laravel...
-
                             "%DOCKER_BIN%\\docker.exe" exec pendekin-app php artisan optimize:clear
-
                             if errorlevel 1 (
                                 echo Optimize clear gagal!
                                 exit /b 1
                             )
 
-                            "%DOCKER_BIN%\\docker.exe" exec pendekin-app php artisan cache:clear
-
+                            echo Menjalankan migrasi database...
+                            "%DOCKER_BIN%\\docker.exe" exec pendekin-app php artisan migrate --force
                             if errorlevel 1 (
-                                echo Cache clear gagal!
+                                echo Migrate gagal!
+                                exit /b 1
+                            )
+
+                            echo Menjalankan seeder idempotent...
+                            "%DOCKER_BIN%\\docker.exe" exec pendekin-app php artisan db:seed --force
+                            if errorlevel 1 (
+                                echo Seed gagal!
+                                exit /b 1
+                            )
+
+                            echo Caching konfigurasi Laravel...
+                            "%DOCKER_BIN%\\docker.exe" exec pendekin-app php artisan config:cache
+                            if errorlevel 1 (
+                                echo Config cache gagal!
                                 exit /b 1
                             )
 
@@ -359,6 +381,7 @@ pipeline {
                     $redirectOk = $false
                     for ($i = 1; $i -le $maxRetries; $i++) {
                         $redirectCode = (& curl.exe -s -o NUL -w "%{http_code}" `
+                            --noproxy "*" `
                             --max-redirs 0 `
                             --max-time 10 `
                             $redirectUrl).Trim()
@@ -405,6 +428,7 @@ pipeline {
                         @echo off
                         set "PATH=%DOCKER_BIN%;%PATH%"
 
+                        if exist "%WORKSPACE%\\.env" del /F /Q "%WORKSPACE%\\.env" >nul 2>nul
                         "%DOCKER_BIN%\\docker.exe" rmi pendekin:tester-%BUILD_NUMBER% >nul 2>nul
 
                         exit /b 0
