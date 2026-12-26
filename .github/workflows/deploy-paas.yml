@@ -1,0 +1,48 @@
+name: Deploy Pendekin to Azure Web App (PaaS)
+
+on:
+  push:
+    branches:
+      - main
+      - feat/paas-azure-abel
+  workflow_dispatch:
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, xml, ctype, iconv, intl, pdo_mysql, bcmath, curl, zip
+          coverage: none
+
+      - name: Install Composer dependencies (production)
+        run: composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader
+
+      - name: Create deployment package (ZIP)
+        run: |
+          zip -r release.zip . \
+            -x ".git/*" \
+            -x ".github/*" \
+            -x "node_modules/*" \
+            -x "tests/*" \
+            -x ".env" \
+            -x "*.PublishSettings"
+
+      - name: Deploy to Azure Web App
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: 'web-k11-pendekin'
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: release.zip
+
+      - name: Smoke test /health endpoint
+        run: |
+          sleep 15
+          curl --fail --silent --show-error https://web-k11-pendekin-fnbnena3feg4ejf7.eastasia-01.azurewebsites.net/health

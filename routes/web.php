@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\ShortLinkController;
+use App\Http\Middleware\TrackAppInsightsRedirect;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
@@ -38,4 +39,5 @@ Route::get('/health', function () {
 
 Route::get('/{code}', [ShortLinkController::class, 'redirect'])
     ->where('code', '[A-Za-z0-9-]+')
+    ->middleware(TrackAppInsightsRedirect::class)
     ->name('short-links.redirect');
