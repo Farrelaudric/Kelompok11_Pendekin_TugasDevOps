@@ -833,7 +833,7 @@
     </div>
 
     <footer style="text-align: center; margin-top: 20px; font-size: 12px; color: #64748b;">
-        Pendekin &middot; v1.0 &middot; Kelompok 11
+        Pendekin &middot; v1.1 &middot; Kelompok 11
     </footer>
     {{-- Modals rendered completely OUTSIDE the table to prevent foster-parenting HTML parser bugs --}}
     @if (isset($shortLinks) && $shortLinks->isNotEmpty())
